@@ -3,7 +3,8 @@
 API abierta y sin clave para los datos públicos. Aporta dos cosas que nos
 faltaban gratis: un listado de lanzamientos recientes que no depende de
 Spotify, y un cálculo de artistas similares con otra metodología que la de
-Last.fm (que tira mucho a lo obvio), útil para contrastar.
+Last.fm (que tiraba mucho a lo obvio). Desde dic. 2026 es la fuente de
+similares (Last.fm pasó a ser de pago).
 
 Es best-effort: si cambian los endpoints, cada método degrada a vacío.
 """
@@ -68,7 +69,7 @@ class ListenbrainzClient:
         """Artistas similares por co-escucha real (no por etiquetas).
 
         Endpoint de laboratorio: puede cambiar sin aviso, así que degrada a
-        lista vacía y el llamante se apoya en Last.fm.
+        lista vacía y el llamante sigue sin similares.
         """
         if not artist_mbid:
             return []

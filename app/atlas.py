@@ -77,7 +77,7 @@ _CASTELLANO = FAMILIAS[0]
 
 def _familia(generos: list[str]) -> str | None:
     """Familia de un artista a partir de sus etiquetas EN ORDEN (la primera,
-    la más votada en Last.fm, es la que manda).
+    la más votada en MusicBrainz, es la que manda).
 
     - Si alguna etiqueta dice que es de aquí (spanish, español…), va a
       castellano: Spotify etiqueta a Vetusta Morla o Alcalá Norte solo como
@@ -99,7 +99,7 @@ def _familia(generos: list[str]) -> str | None:
 
 def construir(artistas: list[dict], etiquetas_extra=None) -> dict:
     """artistas: [{'name','streams','genres'}] (stats.fm de siempre).
-    etiquetas_extra(nombre) → etiquetas de Last.fm para los que no traen géneros."""
+    etiquetas_extra(nombre) → etiquetas de MusicBrainz para los que no traen géneros."""
     territorios: dict[str, dict] = defaultdict(lambda: {"streams": 0, "artistas": [],
                                                        "generos": defaultdict(int)})
     extra = {}
@@ -115,7 +115,7 @@ def construir(artistas: list[dict], etiquetas_extra=None) -> dict:
             extra = dict(zip([a["name"] for a in artistas],
                              pool.map(seguro, [a["name"] for a in artistas])))
     for a in artistas:
-        # Last.fm primero (ordenadas por votos), luego los géneros de Spotify
+        # MusicBrainz primero (ordenadas por votos), luego los géneros de Spotify
         generos = list(extra.get(a["name"]) or []) + list(a.get("genres") or [])
         fam = _familia(generos) or "Sin clasificar"
         t = territorios[fam]

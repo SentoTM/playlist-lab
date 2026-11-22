@@ -9,7 +9,7 @@ import datetime as dt
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
-from .clients.lastfm import LastfmClient
+from .clients.metabrainz import MetabrainzGrafo
 from .clients.musicbrainz import MusicbrainzClient
 from .clients.spotify import SpotifyClient, SpotifyRateLimited
 from .clients.wikipedia import WikipediaClient
@@ -19,8 +19,9 @@ log = logging.getLogger("playlist_lab.explore")
 
 # Un artista con pocos oyentes pero muchas escuchas por oyente es de culto,
 # no desconocido: alguien lo escucha en bucle.
-CULTO_MIN_RATIO = 8.0
-CULTO_MAX_LISTENERS = 300_000
+from .audiencia import CULTO_MAX as CULTO_MAX_LISTENERS  # noqa: E402
+from .audiencia import DEVOTO as CULTO_MIN_RATIO  # noqa: E402
+from .audiencia import EMERGENTE_MAX, EMERGENTE_MIN  # noqa: E402
 
 
 def _mark(name: str, known: dict) -> dict:
@@ -37,12 +38,12 @@ def _album_row(a: dict, known: dict) -> dict:
             "lo_conoces": norm(artist) in known}
 
 
-def genre(lf: LastfmClient, sp: SpotifyClient, wiki: WikipediaClient,
+def genre(lf: MetabrainzGrafo, sp: SpotifyClient, wiki: WikipediaClient,
           mb: MusicbrainzClient, name: str, known: dict,
           depth: int = 60, only_unknown: bool = False) -> dict:
     """Mapa de un género: qué es, quién lo define, qué escuchan de él.
 
-    Mezcla la etiqueta de Last.fm (lo que la gente realmente escucha bajo ese
+    Mezcla la etiqueta de MusicBrainz (lo que la gente realmente escucha bajo ese
     nombre) con el artículo de Wikipedia (historia y origen) y con el
     catálogo de Spotify. Lo que falta aquí —el canon, las jerarquías, lo
     imprescindible— lo pone tu criterio.
@@ -67,19 +68,19 @@ def genre(lf: LastfmClient, sp: SpotifyClient, wiki: WikipediaClient,
         "artistas_del_genero": artistas,
         "albumes_del_genero": albums[:30],
         "nota": ("La lista viene de lo que la gente etiqueta y escucha en "
-                 "Last.fm: es popularidad, no calidad ni canon. Úsala como "
+                 "ListenBrainz: es popularidad, no calidad ni canon. Úsala como "
                  "mapa y pon tú las jerarquías."),
     }
 
 
-def era(mb: MusicbrainzClient, sp: SpotifyClient, lf: LastfmClient,
+def era(mb: MusicbrainzClient, sp: SpotifyClient, lf: MetabrainzGrafo,
         genre_name: str, year_from: int, year_to: int, known: dict,
         limit: int = 60) -> dict:
     """Recorrer una época de un género, por dos caminos que se complementan.
 
     MusicBrainz da la fecha de PRIMERA publicación (Spotify fecha las
     reediciones y descoloca los clásicos), pero sus etiquetas están poco
-    pobladas: lo que sale son rarezas, no el canon. Last.fm, al revés: sus
+    pobladas: lo que sale son rarezas, no el canon. ListenBrainz, al revés: sus
     listas por etiqueta sí reflejan lo que la gente considera importante,
     pero no traen fecha. Se devuelven las dos y el canon lo pones tú,
     verificando con `verify` los títulos concretos que vayas a afirmar.
@@ -101,7 +102,7 @@ def era(mb: MusicbrainzClient, sp: SpotifyClient, lf: LastfmClient,
         "lo_mas_escuchado_del_genero": populares[:40],
         "rarezas_de_la_epoca": rarezas,
         "como_usarlo": (
-            "'lo_mas_escuchado_del_genero' NO está filtrado por años (Last.fm "
+            "'lo_mas_escuchado_del_genero' NO está filtrado por años (ListenBrainz "
             "no da fecha): reconoce tú cuáles caen en la franja y confírmalo "
             "con verify. 'rarezas_de_la_epoca' sí está filtrado por fecha real "
             "de edición, pero son discos poco etiquetados, no el canon. El "
@@ -110,8 +111,8 @@ def era(mb: MusicbrainzClient, sp: SpotifyClient, lf: LastfmClient,
     }
 
 
-def emerging(sp: SpotifyClient, lf: LastfmClient, genres: list[str],
-             known: dict, max_listeners: int = 150_000, months: int = 18,
+def emerging(sp: SpotifyClient, lf: MetabrainzGrafo, genres: list[str],
+             known: dict, max_listeners: int = EMERGENTE_MAX, months: int = 18,
              limit: int = 40, deep_page: int = 5, mb=None,
              idioma: str | None = None) -> dict:
     """Bandas emergentes: de un género, con poca audiencia y activas ahora.
@@ -119,7 +120,7 @@ def emerging(sp: SpotifyClient, lf: LastfmClient, genres: list[str],
     Por qué así: Spotify ha dejado de devolver `genres` y `popularity` en las
     búsquedas de apps nuevas, y `genre:` ya no filtra álbumes, así que sus
     filtros tag:new/tag:hipster solo devuelven ruido de bedroom producers.
-    La pertenencia a un género la da mejor Last.fm (lo que la gente etiqueta)
+    La pertenencia a un género la da mejor MusicBrainz (lo que la gente etiqueta)
     y el tamaño, su número de oyentes. `deep_page` salta las primeras páginas
     del ranking: ahí están los nombres grandes, y lo interesante está detrás.
     """
@@ -144,7 +145,7 @@ def emerging(sp: SpotifyClient, lf: LastfmClient, genres: list[str],
     pequenos = [(n, i) for n, i in zip(escaneados, infos)
                 if i and 0 < i.get("listeners", 0) <= max_listeners]
     # los más pequeños primero, pero exigiendo público real (evita fantasmas)
-    pequenos = [x for x in pequenos if x[1]["listeners"] >= 500]
+    pequenos = [x for x in pequenos if x[1]["listeners"] >= EMERGENTE_MIN]
     pequenos.sort(key=lambda x: x[1]["listeners"])
 
     fallos: dict[str, int] = {}
@@ -194,7 +195,7 @@ def emerging(sp: SpotifyClient, lf: LastfmClient, genres: list[str],
                    "consultados_en_lastfm": len(escaneados),
                    "bajo_el_tope_de_oyentes": len(pequenos),
                    "con_disco_reciente": len(activos)},
-        "criterio": (f"Artistas etiquetados en esos géneros en Last.fm (a partir "
+        "criterio": (f"Artistas etiquetados en esos géneros en MusicBrainz (a partir "
                      f"de la página {deep_page} del ranking, saltando los "
                      f"grandes), con {max_listeners:,} oyentes o menos y que no "
                      f"conoces."),
@@ -211,7 +212,7 @@ def emerging(sp: SpotifyClient, lf: LastfmClient, genres: list[str],
     }
 
 
-def underrated(lf: LastfmClient, sp: SpotifyClient, candidates: list[str],
+def underrated(lf: MetabrainzGrafo, sp: SpotifyClient, candidates: list[str],
                known: dict) -> dict:
     """Separa a los de culto (público pequeño y devoto) de los simplemente
     poco escuchados. Pásale una lista de artistas que sospeches infravalorados.
@@ -249,11 +250,11 @@ def underrated(lf: LastfmClient, sp: SpotifyClient, candidates: list[str],
     }
 
 
-def scene(lf: LastfmClient, mb: MusicbrainzClient, wiki: WikipediaClient,
+def scene(lf: MetabrainzGrafo, mb: MusicbrainzClient, wiki: WikipediaClient,
           place: str, tag: str, known: dict, limit: int = 40) -> dict:
     """Viajar a un sitio: qué se escucha allí y qué grupos salieron de allí.
 
-    `place` en inglés para Last.fm ('Spain', 'Japan'); MusicBrainz admite
+    `place` en inglés para MusicBrainz ('Spain', 'Japan'); MusicBrainz admite
     también ciudades ('Manchester', 'Bilbao').
     """
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -270,16 +271,16 @@ def scene(lf: LastfmClient, mb: MusicbrainzClient, wiki: WikipediaClient,
         "lo_mas_escuchado_alli": [_mark(a["name"], known) for a in f_geo.result()][:25],
         "de_alli_segun_musicbrainz": de_alli,
         "nota": ("'Lo más escuchado allí' es el gusto mayoritario del país "
-                 "en Last.fm, no la escena local; para eso mira la segunda "
+                 "en ListenBrainz, no la escena local; para eso mira la segunda "
                  "lista y el contexto."),
     }
 
 
-def context(lf: LastfmClient, mb: MusicbrainzClient, wiki: WikipediaClient,
+def context(lf: MetabrainzGrafo, mb: MusicbrainzClient, wiki: WikipediaClient,
             sp: SpotifyClient, artist: str) -> dict:
     """Todo lo que se sabe de un artista, para contarlo bien.
 
-    Biografía y audiencia (Last.fm), ficha y formación (MusicBrainz),
+    Audiencia (ListenBrainz), ficha y formación (MusicBrainz),
     historia (Wikipedia) y discografía real por fecha. Con esto puedes
     explicar de dónde viene, con quién se cruza y por dónde empezar.
     """

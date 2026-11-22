@@ -1,36 +1,53 @@
-"""Last.fm con un solo scrobble y semillas que llegan con URI."""
+"""Escuchas de ListenBrainz (la huella) y semillas que llegan con URI."""
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from app import semillas
-from app.clients.lastfm import LastfmClient
+from app.clients.metabrainz import MetabrainzGrafo
 
-SCROBBLE = {"artist": {"#text": "Fugazi"}, "album": {"#text": "Repeater"},
-            "name": "Merchandise", "date": {"uts": "1794160000"}}
-SONANDO = {"artist": {"#text": "Fugazi"}, "album": {"#text": "Repeater"},
-           "name": "Blueprint", "@attr": {"nowplaying": "true"}}
 ID_DISCO = "7AHbaRIYnilUwe981nZpmi"
 
 
-def recientes(track):
-    c = LastfmClient("clave", "usuario")
-    respuesta = {"recenttracks": {"track": track, "@attr": {"totalPages": "1"}}}
-    with mock.patch.object(c, "_get", return_value=respuesta):
-        return c.recent_tracks(1)
+def escucha(uts, track="Merchandise", album="Repeater"):
+    return {"listened_at": uts, "track_metadata": {
+        "artist_name": "Fugazi", "release_name": album, "track_name": track}}
+
+
+def recientes(paginas, desde=1):
+    """`paginas`: lo que devuelve cada petición sucesiva."""
+    c = MetabrainzGrafo("usuario")
+    respuestas = iter([(200, {"payload": {"listens": p}}) for p in paginas])
+    with mock.patch.object(c, "_pedir", side_effect=lambda *a, **k: next(respuestas)):
+        return c.recent_tracks(desde)
 
 
 class TestRecientes(unittest.TestCase):
-    def test_un_solo_scrobble_llega_como_objeto(self):
-        self.assertEqual([t["track"] for t in recientes(SCROBBLE)], ["Merchandise"])
+    def test_una_pagina(self):
+        res = recientes([[escucha(300), escucha(200, "Blueprint")]])
+        self.assertEqual([t["track"] for t in res], ["Merchandise", "Blueprint"])
+        self.assertEqual(res[0], {"artist": "Fugazi", "album": "Repeater",
+                                  "track": "Merchandise", "uts": 300})
 
-    def test_solo_lo_que_suena_no_cuenta(self):
-        self.assertEqual(recientes(SONANDO), [])
+    def test_corta_en_desde(self):
+        res = recientes([[escucha(300), escucha(50)]], desde=100)
+        self.assertEqual([t["uts"] for t in res], [300])
 
-    def test_lista_y_vacio(self):
-        self.assertEqual(len(recientes([SCROBBLE, SONANDO])), 1)
-        self.assertEqual(recientes([]), [])
+    def test_pagina_hacia_atras(self):
+        primera = [escucha(10_000 - i) for i in range(1000)]
+        res = recientes([primera, [escucha(5000)]], desde=1)
+        self.assertEqual(len(res), 1001)
+
+    def test_vacio_y_sin_usuario(self):
+        self.assertEqual(recientes([[]]), [])
+        self.assertEqual(MetabrainzGrafo(None).recent_tracks(1), [])
+
+    def test_error_no_se_traga(self):
+        c = MetabrainzGrafo("usuario")
+        with mock.patch.object(c, "_pedir", return_value=(503, None)):
+            with self.assertRaises(RuntimeError):
+                c.recent_tracks(1)
 
 
 class TestPlantar(unittest.TestCase):

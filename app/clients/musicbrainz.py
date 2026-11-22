@@ -17,19 +17,21 @@ HEADERS = {"User-Agent": "playlist-lab/0.2 (uso personal; https://github.com/Sen
 
 class MusicbrainzClient:
     peticiones = 0   # para que cada herramienta pueda decir cuánto le costó
+    # El límite de 1 req/s es por IP: compartido entre todas las instancias
+    # (el grafo de MusicBrainz+ListenBrainz crea la suya).
+    _lock = threading.Lock()
+    _last = 0.0
 
     def __init__(self):
         self._http = httpx.Client(timeout=20, headers=HEADERS)
-        self._lock = threading.Lock()
-        self._last = 0.0
 
     def _get(self, path: str, **params) -> dict:
         """GET con el rate limit de 1 req/s que pide MusicBrainz."""
         with self._lock:
-            wait = 1.05 - (time.monotonic() - self._last)
+            wait = 1.05 - (time.monotonic() - type(self)._last)
             if wait > 0:
                 time.sleep(wait)
-            self._last = time.monotonic()
+            type(self)._last = time.monotonic()
             type(self).peticiones += 1
         try:
             resp = self._http.get(f"{API}{path}", params={"fmt": "json", **params})
@@ -176,7 +178,7 @@ class MusicbrainzClient:
 
         Sustituye a preguntarle a Spotify por la discografía cuando solo hace
         falta saber si un grupo sigue activo (discover_emerging gastaba ahí
-        casi toda la cuota). Y trae algo que Spotify y Last.fm no tienen: el
+        casi toda la cuota). Y trae algo que Spotify y ListenBrainz no tienen: el
         idioma de las letras que los catalogadores anotan en cada edición
         ("spa", "eng"…). Solo cuenta ediciones acreditadas a ese nombre exacto.
         """

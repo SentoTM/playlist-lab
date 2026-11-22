@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import historial
 from .clients import press
 from .clients.kexp import KexpClient
-from .clients.lastfm import LastfmClient
+from .clients.metabrainz import MetabrainzGrafo
 from .text import norm
 
 log = logging.getLogger("playlist_lab.vet")
@@ -25,7 +25,7 @@ log = logging.getLogger("playlist_lab.vet")
 # Niveles de conocimiento. "Rozado" NO descarta: para él cualquier disco es
 # susceptible de segunda escucha, así que un grupo oído de pasada puede
 # volver, diciendo que ya lo rozó.
-UMBRAL_ROZADO = 15      # escuchas (Last.fm o stats.fm)
+UMBRAL_ROZADO = 15      # escuchas (ListenBrainz o stats.fm)
 UMBRAL_MUCHO = 100
 
 # Trayectoria: "novedad" no es lo mismo que "emergente". Un disco nuevo de
@@ -34,9 +34,8 @@ UMBRAL_MUCHO = 100
 EMERGENTE_MAX_ANOS = 5
 VETERANO_MIN_ANOS = 12
 
-PEQUENO = 150_000
-GRANDE = 1_000_000
-DEVOTO = 8.0
+from .audiencia import GRANDE, PEQUENO  # noqa: E402
+from .audiencia import DEVOTO  # noqa: E402
 
 
 def nivel_de_conocimiento(evidencia: dict | None, lastfm_plays: int = 0) -> str:
@@ -67,13 +66,13 @@ def etapa(activo_desde: str | None) -> str | None:
     return "consolidado"
 
 
-def _uno(nombre: str, lf: LastfmClient, kexp: KexpClient,
+def _uno(nombre: str, lf: MetabrainzGrafo, kexp: KexpClient,
          conocidos: dict, opiniones: dict) -> dict:
     ev = conocidos.get(norm(nombre))
     try:
         info = lf.artist_info(nombre) or {}
     except Exception as e:  # noqa: BLE001
-        log.warning("Last.fm falló con %s: %s", nombre, e)
+        log.warning("ListenBrainz falló con %s: %s", nombre, e)
         info = {}
     plays_propios = 0
     if not ev and lf.username:
@@ -115,7 +114,7 @@ def _uno(nombre: str, lf: LastfmClient, kexp: KexpClient,
 
     corregido = info.get("artist")
     if corregido and norm(corregido) != norm(nombre):
-        senales.append(f"OJO: Last.fm lo interpreta como '{corregido}'; comprueba "
+        senales.append(f"OJO: MusicBrainz lo interpreta como '{corregido}'; comprueba "
                        "que es el mismo artista")
 
     opinion = opiniones.get(nombre) or opiniones.get(norm(nombre))
@@ -135,7 +134,7 @@ def _uno(nombre: str, lf: LastfmClient, kexp: KexpClient,
     }
 
 
-def validar(nombres: list[str], lf: LastfmClient, kexp: KexpClient,
+def validar(nombres: list[str], lf: MetabrainzGrafo, kexp: KexpClient,
             conocidos: dict, opiniones: dict, mb=None,
             idioma: bool = False) -> dict:
     nombres = [n for n in dict.fromkeys(nombres) if n][:20]

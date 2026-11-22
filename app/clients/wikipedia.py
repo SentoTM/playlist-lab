@@ -1,6 +1,6 @@
 """Cliente de Wikipedia: contexto e historia, en español con respaldo en inglés.
 
-API pública, sin claves. Sirve para lo que ni Spotify ni Last.fm dan: de
+API pública, sin claves. Sirve para lo que ni Spotify ni ListenBrainz dan: de
 dónde sale un grupo, qué fue una escena, por qué un disco importó. Se busca
 primero en español (mejor para escenas locales) y, si no hay nada, en inglés
 (mucho mejor para escenas anglosajonas y subgéneros).

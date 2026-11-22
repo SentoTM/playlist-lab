@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .clients import press
 from .clients.kexp import KexpClient
-from .clients.lastfm import LastfmClient
+from .clients.metabrainz import MetabrainzGrafo
 from .clients.musicbrainz import MusicbrainzClient
 from .clients.wikipedia import WikipediaClient
 from .text import norm
@@ -20,9 +20,8 @@ from .text import norm
 log = logging.getLogger("playlist_lab.dossier")
 
 # Por debajo de esto un artista es realmente pequeño; por encima, ya es masivo
-PEQUENO = 150_000
-GRANDE = 1_000_000
-DEVOTO = 8.0  # escuchas por oyente
+from .audiencia import GRANDE, PEQUENO  # noqa: E402
+from .audiencia import DEVOTO  # noqa: E402
 
 
 def _seguro(fn, *args, **kwargs):
@@ -33,7 +32,7 @@ def _seguro(fn, *args, **kwargs):
         return None
 
 
-def construir(artist: str, lf: LastfmClient, mb: MusicbrainzClient,
+def construir(artist: str, lf: MetabrainzGrafo, mb: MusicbrainzClient,
               wiki: WikipediaClient, kexp: KexpClient,
               conocidos: dict, opiniones: dict) -> dict:
     with ThreadPoolExecutor(max_workers=5) as pool:
@@ -57,13 +56,13 @@ def construir(artist: str, lf: LastfmClient, mb: MusicbrainzClient,
     senales = []
     if oyentes:
         if oyentes < PEQUENO:
-            senales.append(f"pequeño ({oyentes:,} oyentes en Last.fm)")
+            senales.append(f"pequeño ({oyentes:,} usuarios en ListenBrainz)")
         elif oyentes > GRANDE:
             senales.append(f"grande ({oyentes:,} oyentes): no es un descubrimiento")
         if ratio >= DEVOTO and oyentes < GRANDE:
             senales.append(f"público devoto ({ratio} escuchas por oyente)")
     else:
-        senales.append("sin datos de audiencia en Last.fm")
+        senales.append("sin datos de audiencia en ListenBrainz")
     if ficha.get("activo_desde"):
         senales.append(f"en activo desde {ficha['activo_desde']}"
                        + (" (separados)" if ficha.get("separado") else ""))

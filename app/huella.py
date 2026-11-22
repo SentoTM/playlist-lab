@@ -4,7 +4,7 @@ Por qué existe: escucha sobre todo mientras trabaja y no siempre tiene ganas
 de dar su opinión. Pero su escucha habla por él: si un disco lo acabó, si
 volvió a él otro día, si se guardó una canción o si después tiró del hilo
 con otros discos del mismo artista. Todo eso sale de los scrobbles de
-Last.fm (con fecha y disco) y de las canciones guardadas en Spotify (una
+ListenBrainz (con fecha y disco) y de las canciones guardadas en Spotify (una
 petición). Sin esfuerzo por su parte.
 
 La huella no sustituye a su opinión: la complementa. "Lo escuchó tres veces"

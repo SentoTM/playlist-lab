@@ -25,13 +25,13 @@ def main():
 
     from app import cache, radar, taste
     from app.clients.kexp import KexpClient
-    from app.clients.lastfm import LastfmClient
+    from app.clients.metabrainz import grafo_desde_entorno
     from app.clients.listenbrainz import ListenbrainzClient
     from app.clients.musicbrainz import MusicbrainzClient
     from app.clients.statsfm import StatsfmClient
     from app.notes import cargar as notas, vetados
 
-    lf = LastfmClient(os.getenv("LASTFM_API_KEY", ""), os.getenv("LASTFM_USERNAME"))
+    lf = grafo_desde_entorno()
     sf = StatsfmClient(os.getenv("STATSFM_USERNAME", "")) if os.getenv("STATSFM_USERNAME") else None
     t0 = time.time()
 

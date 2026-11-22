@@ -113,7 +113,7 @@ def nombres_en_titulares(items: list[dict]) -> list[dict]:
 
     Es heurístico a propósito y da falsos positivos ("Review", "Premiere",
     "Five Albums…"): quien lo use debe VALIDAR cada nombre contra una base de
-    artistas (el radar lo hace con Last.fm) antes de fiarse.
+    artistas (el radar lo hace con ListenBrainz) antes de fiarse.
     """
     vistos, out = set(), []
     for i in items:

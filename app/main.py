@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from . import notes, taste
-from .clients.lastfm import LastfmClient
+from .clients.metabrainz import grafo_desde_entorno
 from .clients.spotify import SpotifyAuthError, SpotifyClient
 from .clients.statsfm import StatsfmClient
 
@@ -30,8 +30,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 log = logging.getLogger("playlist_lab")
 
 sp = SpotifyClient(CLIENT_ID, REDIRECT_URI) if CLIENT_ID else None
-lf = (LastfmClient(os.getenv("LASTFM_API_KEY", ""), os.getenv("LASTFM_USERNAME") or None)
-      if os.getenv("LASTFM_API_KEY") else None)
+lf = grafo_desde_entorno()   # MusicBrainz + ListenBrainz, sin clave
 sf = (StatsfmClient(os.getenv("STATSFM_USERNAME", ""))
       if os.getenv("STATSFM_USERNAME") else None)
 
@@ -86,7 +85,7 @@ def status():
     return {
         "spotify_configured": bool(CLIENT_ID),
         "spotify_user": user,
-        "lastfm_enabled": lf is not None,
+        "listenbrainz_user": lf.username,
         "statsfm_enabled": sf is not None,
         "warnings": (avisos + (sf.privacy_warnings() if sf else [])
                      + (["Faltan permisos nuevos de Spotify ("

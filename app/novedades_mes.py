@@ -10,7 +10,7 @@ septiembre y octubre solo encontró a Fontaines D.C.
 Aquí el rastreo es amplio y SIN SPOTIFY:
 
 1. Artistas candidatos: todo el historial de stats.fm con un mínimo de
-   escuchas (no solo los tops), sus artistas de Last.fm, lo que sigue y
+   escuchas (no solo los tops), sus artistas de ListenBrainz, lo que sigue y
    guarda (solo si ya está en la caché: pedirlo gasta cuota) y los vecinos
    de sus ~50 artistas principales de los últimos seis meses ("órbita").
 2. Lanzamientos: la API pública de Deezer (gratis, sin clave, buen catálogo
@@ -48,7 +48,7 @@ MIN_ESCUCHAS = 10            # escuchas de toda la vida para entrar en el rastre
 MIN_ESCUCHAS_RECIENTES = 3   # o estas en los últimos seis meses
 N_PRINCIPALES = 50           # artistas de los que se buscan vecinos
 VECINOS_POR_ARTISTA = 12
-MATCH_MINIMO = 0.35          # parecido en Last.fm (0-1) para contar como vecino
+MATCH_MINIMO = 0.35          # parecido en ListenBrainz (0-1) para contar como vecino
 MIN_CANCIONES_EP = 4
 MIN_SEGUNDOS_DISCO_CORTO = 20 * 60
 MAX_PETICIONES_MB = 120      # MusicBrainz va a 1 por segundo: tope por ejecución
@@ -135,7 +135,7 @@ def filtro_ficha(ficha: dict, anteriores_fichas: list[dict] = ()) -> str | None:
 # ---------- géneros ----------
 
 # Deezer etiqueta en grueso ("Pop", "Alternative", "Rap/Hip Hop") y Spotify
-# o Last.fm en fino ("spanish indie pop", "post-punk"). Para saber si un disco
+# o ListenBrainz en fino ("spanish indie pop", "post-punk"). Para saber si un disco
 # encaja con el artista que escuchas se comparan FAMILIAS, no etiquetas.
 FAMILIAS = {
     "rock": ("rock", "punk", "indie", "alternativ", "grunge", "garage", "shoegaze",
@@ -257,7 +257,7 @@ def reunir_artistas(sf, lf, biblioteca: dict | None, vetados: dict,
         meses = sf.top_artists_todos("months", min_streams=1)
         if not vida:
             avisos.append("stats.fm no devolvió tu historial: el rastreo se apoya "
-                          "solo en Last.fm y tu biblioteca (faltarán artistas)")
+                          "solo en ListenBrainz y tu biblioteca (faltarán artistas)")
         recientes = {clave(a["name"]): a["streams"] for a in meses}
         for a in vida:
             k = clave(a["name"])
@@ -276,12 +276,12 @@ def reunir_artistas(sf, lf, biblioteca: dict | None, vetados: dict,
         avisos.append("stats.fm no está configurado: falta la fuente principal")
 
     if lf and lf.username:
-        paso("Last.fm: tus artistas del último año y de siempre")
+        paso("ListenBrainz: tus artistas del último año y de siempre")
         for periodo in ("12month", "overall"):
             try:
                 filas = lf.user_top_artists(periodo, 500)
             except Exception as e:  # noqa: BLE001
-                avisos.append(f"Last.fm ({periodo}) falló: {e}")
+                avisos.append(f"ListenBrainz ({periodo}) falló: {e}")
                 filas = []
             for a in filas:
                 if a["playcount"] >= min_escuchas or clave(a["name"]) in pool:
@@ -306,7 +306,7 @@ def reunir_artistas(sf, lf, biblioteca: dict | None, vetados: dict,
         principales = sorted((c for c in pool.values() if c["escuchas"]["ultimos_6_meses"]),
                              key=lambda c: c["escuchas"]["ultimos_6_meses"],
                              reverse=True)[:N_PRINCIPALES]
-        paso(f"Last.fm: vecinos de tus {len(principales)} artistas de los últimos meses")
+        paso(f"ListenBrainz: vecinos de tus {len(principales)} artistas de los últimos meses")
 
         def vecinos(c: dict) -> tuple[dict, list]:
             try:
@@ -507,7 +507,7 @@ def porque(d: dict) -> str:
             partes.append(f"está en tu biblioteca ({d['biblioteca'][0]})")
     elif d["relacion"] == "órbita":
         vec = sorted(d["vecino_de"], key=lambda v: -v["match"])[:2]
-        partes.append("vecino de " + " y ".join(v["artista"] for v in vec) + " en Last.fm")
+        partes.append("vecino de " + " y ".join(v["artista"] for v in vec) + " en ListenBrainz")
     else:
         partes.append("no lo escuchas" if d.get("fuentes_externas")
                       else "no lo escuchas, pero sale en el radar")

@@ -2,7 +2,7 @@
 
 Notas para retomar sin releer todo el historial. Actualizar al cerrar cada sesión.
 
-_Última actualización: 3 de noviembre de 2026._
+_Última actualización: 22 de noviembre de 2026._
 
 ## Dónde estamos
 
@@ -10,6 +10,36 @@ Playlist Lab ya no recomienda por reglas: es la capa de datos y ejecución para
 que una IA (Claude, vía MCP) cure la música. 55 herramientas y 3 prompts,
 desplegado en Railway como conector remoto con login de GitHub. La web solo
 sirve para el login de Spotify y para ver el perfil.
+
+## 22 nov. 2026: fuera Last.fm, entran MusicBrainz + ListenBrainz
+
+Desde el 1 dic. 2026 las API keys de Last.fm exigen Pro. Se quitó el
+cliente y `app/clients/metabrainz.py` (`MetabrainzGrafo`) ocupa su lugar con
+la misma interfaz, así que las herramientas no cambian:
+
+- Etiquetas, géneros, escenas por país: MusicBrainz (búsqueda por `tag:` /
+  `area:`), ordenadas por audiencia de ListenBrainz.
+- Audiencia: `POST /1/popularity/artist` (usuarios y escuchas de
+  ListenBrainz). Escala ~15 veces menor que los oyentes de Last.fm, y la
+  escena española aún más baja: umbrales nuevos en `app/audiencia.py`.
+- Similares: co-escucha del laboratorio de ListenBrainz (`match` 0-1).
+- Lo del usuario (tops, playcount, huella): usuario de ListenBrainz
+  (`LISTENBRAINZ_USER=SentoTM`, `LISTENBRAINZ_TOKEN` opcional). Vicente
+  conectó Spotify a ListenBrainz e importa su historial ampliado de Spotify
+  y su Last.fm. Las estadísticas de usuario tardan en calcularse (hasta
+  entonces 204 → vacío y se tira de stats.fm).
+- `listening_history` acepta `source="listenbrainz"` ("lastfm" sigue como alias).
+- El límite de 1 req/s de MusicBrainz ahora es compartido entre instancias.
+
+Pendiente de esta migración:
+- Recalibrar `app/audiencia.py` con uso real (sobre todo emergentes y culto).
+- MusicBrainz tiene menos etiquetas que Last.fm, y casi ninguna de ánimo:
+  vigilar explore_genre, discover_emerging y las recetas que usan ánimos.
+- Ya no hay bio en `artist_info` (la pone Wikipedia) ni "top por país" por
+  escuchas reales (ahora es MusicBrainz por área + popularidad).
+- La huella guarda en disco los scrobbles viejos de Last.fm y suma los de
+  ListenBrainz: en el solape (horas de Spotify = fin de canción) puede
+  contar alguna escucha doble.
 
 ## Octubre y noviembre de 2026: lo que NO está en el código
 

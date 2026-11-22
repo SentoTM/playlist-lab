@@ -26,7 +26,7 @@ from pathlib import Path
 from . import seguimiento
 from .clients import press
 from .clients.kexp import KexpClient
-from .clients.lastfm import LastfmClient
+from .clients.metabrainz import MetabrainzGrafo
 from .clients.listenbrainz import ListenbrainzClient
 from .clients.musicbrainz import MusicbrainzClient
 from .clients.statsfm import StatsfmClient
@@ -52,7 +52,7 @@ BONUS_POR_FUENTE_EXTRA = 3.0  # triangulación: cada fuente independiente de má
 ORIGEN = {"sesion_kexp": "kexp"}
 BONUS_RECURRENCIA = 1.5       # visto en varias pasadas del radar
 BONUS_AFINIDAD = 3.0          # sus etiquetas casan con los géneros del usuario
-MASIVO = 1_000_000            # por encima no es un descubrimiento
+from .audiencia import MASIVO  # noqa: E402  (usuarios de ListenBrainz)
 MIN_OYENTES = 300             # por debajo, o no existe o es un nombre mal cogido
 PENALIZA_VETERANO = 4.0       # un disco nuevo de un veterano es novedad, no descubrimiento
 DIAS_PRENSA = 60
@@ -112,7 +112,7 @@ class _Candidatos:
             c["ejemplo"] = ejemplo
 
 
-def recorrer(lf: LastfmClient, mb: MusicbrainzClient, lb: ListenbrainzClient,
+def recorrer(lf: MetabrainzGrafo, mb: MusicbrainzClient, lb: ListenbrainzClient,
              kexp: KexpClient, sf: StatsfmClient | None, conocidos: dict,
              paso=lambda _t: None) -> dict:
     """Una pasada completa del radar. Tarda uno o dos minutos."""
@@ -219,7 +219,7 @@ def recorrer(lf: LastfmClient, mb: MusicbrainzClient, lb: ListenbrainzClient,
             info = lf.artist_info(principal) or {}
         except Exception:  # noqa: BLE001
             info = {}
-        # Validación: que Last.fm conozca a ese artista con ese nombre. Así se
+        # Validación: que MusicBrainz conozca a ese artista con ese nombre. Así se
         # caen los nombres mal sacados de un titular ("Update Factory Settings")
         devuelto = info.get("artist") or ""
         c["valido"] = bool(devuelto) and (

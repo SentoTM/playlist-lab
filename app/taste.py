@@ -11,12 +11,12 @@ sobre fuentes gratuitas y Spotify se reserva para el final (resolver y crear):
   - Spotify solo aporta lo que nadie más tiene: la biblioteca guardada
     (guardar es decidir, repetir no). Cuesta ~18 peticiones, así que se
     cachea en disco varios días: cambia despacio.
-  - Last.fm queda fuera del perfil porque duplica lo demás; su valor está en
+  - ListenBrainz queda fuera del perfil porque duplica lo demás; su valor está en
     known_artists, donde es irreemplazable (escuchas de CUALQUIER artista).
 """
 from collections import Counter
 
-from .clients.lastfm import LastfmClient
+from .clients.metabrainz import MetabrainzGrafo
 from .clients.spotify import SpotifyClient
 from .clients.statsfm import StatsfmClient
 from .text import norm
@@ -146,12 +146,12 @@ def playlists(sp: SpotifyClient, mine_only: bool = True) -> list[dict]:
     return out
 
 
-def known_artists(sf: StatsfmClient | None, lf: LastfmClient | None,
+def known_artists(sf: StatsfmClient | None, lf: MetabrainzGrafo | None,
                   biblioteca: dict | None = None) -> dict[str, dict]:
     """Todos los artistas que conoces, con la fuente y la magnitud.
 
     Sin peticiones a Spotify: stats.fm (historial completo, 1 petición por
-    tanda de 300), Last.fm (todo lo scrobbleado) y la biblioteca guardada
+    tanda de 300), ListenBrainz (todo lo scrobbleado) y la biblioteca guardada
     que se le pasa ya cacheada. Es lo que usa check_known para no
     proponerte algo que ya tienes.
     """

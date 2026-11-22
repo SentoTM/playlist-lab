@@ -1,5 +1,5 @@
 """Diagnóstico de las fuentes gratuitas: KEXP, ListenBrainz, MusicBrainz,
-Last.fm, stats.fm, Wikipedia y los feeds de prensa.
+ListenBrainz, stats.fm, Wikipedia y los feeds de prensa.
 
 Ninguna gasta cuota de Spotify, así que se puede ejecutar cuando quieras.
 
@@ -71,7 +71,7 @@ def main():
     load_dotenv(ROOT / ".env")
 
     from app.clients.kexp import KexpClient
-    from app.clients.lastfm import LastfmClient
+    from app.clients.metabrainz import grafo_desde_entorno
     from app.clients.listenbrainz import ListenbrainzClient
     from app.clients.musicbrainz import MusicbrainzClient
     from app.clients.press import PressClient
@@ -111,8 +111,8 @@ def main():
     prueba("novedades de Wet Leg desde 2025",
            lambda: mb.recent_by_artist("Wet Leg", "2025-01-01"))
 
-    seccion("4. Last.fm — etiquetas y audiencia")
-    lf = LastfmClient(os.getenv("LASTFM_API_KEY", ""), os.getenv("LASTFM_USERNAME"))
+    seccion("4. MusicBrainz + ListenBrainz — etiquetas y audiencia")
+    lf = grafo_desde_entorno()
     prueba("etiqueta 'crank wave'", lambda: lf.tag_info("crank wave"))
     prueba("artistas de 'post-punk' (página 3)",
            lambda: lf.tag_top_artists("post-punk", 10, 3), 5)

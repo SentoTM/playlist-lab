@@ -1,7 +1,7 @@
 """Servidor MCP de Playlist Lab: centro de consulta y creación.
 
 La app no recomienda: da datos (qué escuchas, qué conoces, señales de
-Last.fm, búsqueda en Spotify) y ejecuta (resuelve y crea playlists). La
+ListenBrainz, búsqueda en Spotify) y ejecuta (resuelve y crea playlists). La
 curación la hace la IA que conversa contigo (Claude o ChatGPT), combinando
 tu perfil con su conocimiento de escenas, discografías y crítica.
 
@@ -24,7 +24,7 @@ from app import (atlas as atlas_mod, balance, cache, conexiones, discovery, homo
                  taste, vet)
 from app.clients.calendarios import CalendariosClient  # noqa: E402
 from app.clients.deezer import DeezerClient          # noqa: E402
-from app.clients.lastfm import LastfmClient          # noqa: E402
+from app.clients.metabrainz import MetabrainzGrafo, grafo_desde_entorno          # noqa: E402
 from app.clients.musicbrainz import MusicbrainzClient  # noqa: E402
 from app.clients.kexp import KexpClient              # noqa: E402
 from app.clients.listenbrainz import ListenbrainzClient  # noqa: E402
@@ -57,12 +57,10 @@ _cache: dict = {}
 CACHE_TTL = 1800  # 30 min: los tops no cambian en una conversación
 
 
-def _clients() -> tuple[SpotifyClient, LastfmClient | None, StatsfmClient | None]:
+def _clients() -> tuple[SpotifyClient, MetabrainzGrafo | None, StatsfmClient | None]:
     sp = SpotifyClient(os.getenv("SPOTIFY_CLIENT_ID", ""),
                        f"http://127.0.0.1:{WEB_PORT}/callback")
-    lf = (LastfmClient(os.getenv("LASTFM_API_KEY", ""),
-                       os.getenv("LASTFM_USERNAME") or None)
-          if os.getenv("LASTFM_API_KEY") else None)
+    lf = grafo_desde_entorno()
     sf = (StatsfmClient(os.getenv("STATSFM_USERNAME", ""))
           if os.getenv("STATSFM_USERNAME") else None)
     return sp, lf, sf
@@ -73,10 +71,18 @@ def dt_hoy() -> str:
     return _dt.date.today().isoformat()
 
 
-def _require_lastfm(lf: LastfmClient | None) -> LastfmClient:
+def _require_lb_user(lf: MetabrainzGrafo) -> MetabrainzGrafo:
+    """La huella necesita TUS escuchas: sin usuario de ListenBrainz no hay."""
+    if not lf.username:
+        raise RuntimeError("Falta LISTENBRAINZ_USER en el entorno: sin él no "
+                           "se pueden leer tus escuchas.")
+    return lf
+
+
+def _require_lastfm(lf: MetabrainzGrafo | None) -> MetabrainzGrafo:
     if not lf:
-        raise RuntimeError("Last.fm no configurado (LASTFM_API_KEY en .env): "
-                           "sin él no hay mapa de géneros ni escenas.")
+        raise RuntimeError("MusicBrainz/ListenBrainz no disponible: "
+                           "sin ellos no hay mapa de géneros ni escenas.")
     return lf
 
 
@@ -112,7 +118,7 @@ def _known(sp, lf, sf) -> dict:
     'ya lo conoce', así que ninguna herramienta de descubrimiento los
     propondrá por su cuenta.
     """
-    # Sin cuota de Spotify: stats.fm + Last.fm + la biblioteca ya cacheada
+    # Sin cuota de Spotify: stats.fm + ListenBrainz + la biblioteca ya cacheada
     hay, guardado = cache.obtener("known", CONOCIDOS_TTL)
     if hay:
         conocidos = dict(guardado)
@@ -288,7 +294,8 @@ def listening_history(source: str = "statsfm", kind: str = "artists",
     pagina con `offset` de 50 en 50. Se cachea 6 h.
 
     source: "statsfm" (historial completo; range: weeks|months|lifetime),
-    "lastfm" (range: 7day|1month|3month|6month|12month|overall) o
+    "listenbrainz" (tu historial de ListenBrainz, que incluye lo importado de
+    Last.fm; range: 7day|1month|3month|6month|12month|overall) o
     "spotify" (range: short_term|medium_term|long_term). kind: artists|tracks.
     `offset` permite paginar (p. ej. artistas del 50 al 100).
     """
@@ -307,9 +314,9 @@ def listening_history(source: str = "statsfm", kind: str = "artists",
         if "items" not in res:
             return [res]  # "en curso": que vuelva a llamar
         return res["items"][offset:offset + limit]
-    if source == "lastfm":
-        if not (lf and lf.username):
-            raise RuntimeError("Last.fm no configurado")
+    if source in ("listenbrainz", "lastfm"):   # "lastfm": nombre antiguo
+        if not lf.username:
+            raise RuntimeError("Falta LISTENBRAINZ_USER en el entorno")
         items = (lf.user_top_artists(range, limit + offset) if kind == "artists"
                  else lf.user_top_tracks(range, limit + offset))
         return items[offset:]
@@ -335,8 +342,8 @@ def check_known(artists: list[str], deep: bool = True) -> dict:
 
     Devuelve por artista: known (bool) y evidencia (puesto en sus tops de
     Spotify, canciones o álbumes guardados, si lo sigue, scrobbles en
-    Last.fm, streams en stats.fm). Con deep=True
-    consulta además en Last.fm los que no aparecen en ningún top (detecta
+    ListenBrainz, streams en stats.fm). Con deep=True
+    consulta además en ListenBrainz los que no aparecen en ningún top (detecta
     artistas escuchados poco pero escuchados).
     """
     sp, lf, sf = _clients()
@@ -370,22 +377,15 @@ def check_known(artists: list[str], deep: bool = True) -> dict:
 
 @mcp.tool()
 def similar_artists(artist: str, limit: int = 15, only_unknown: bool = True) -> list:
-    """Artistas similares según Last.fm (señal colaborativa, no crítica).
+    """Artistas similares según ListenBrainz (señal colaborativa, no crítica).
 
     Con only_unknown=True se descartan los que el usuario ya conoce.
-    Contrasta el resultado con tu propio criterio: Last.fm tiende a lo obvio.
-    Se añaden los de ListenBrainz cuando están disponibles, que calculan la
-    similitud por co-escucha real y suelen sacar nombres menos evidentes.
+    Contrasta el resultado con tu propio criterio: es co-escucha real (quien
+    escucha a uno escucha al otro), no crítica. `match` va de 0 a 1 respecto
+    al más parecido.
     """
     sp, lf, sf = _clients()
-    if not lf:
-        raise RuntimeError("Last.fm no configurado")
     sims = lf.similar_artists(artist, limit * 2 if only_unknown else limit)
-    ficha = mb.find_artist(artist)
-    for otro in lb.similares(ficha["mbid"] if ficha else "", limit):
-        if not any(norm(s["name"]) == norm(otro["artist"]) for s in sims):
-            sims.append({"name": otro["artist"], "match": otro.get("afinidad"),
-                         "fuente": "listenbrainz"})
     if only_unknown:
         _require_auth(sp)
         known = _known(sp, lf, sf)
@@ -435,7 +435,7 @@ def new_releases(months: int = 3, include_known_artists: bool = True) -> dict:
     y ya viene validado; esto es lento y cubre solo su órbita cercana.
 
     Cruza los últimos lanzamientos de sus artistas, de los vecinos de estos
-    (Last.fm) y de las novedades de Spotify, y los separa en `de_los_tuyos`
+    (ListenBrainz) y de las novedades de Spotify, y los separa en `de_los_tuyos`
     (artistas que ya escucha) y `alrededor` (artistas que aún no conoce, que
     es donde suele estar lo interesante). Tarda ~20-40 s; se cachea 30 min.
 
@@ -453,7 +453,7 @@ def new_releases(months: int = 3, include_known_artists: bool = True) -> dict:
     key = f"new:{months}:{include_known_artists}"
 
     def calcular(paso):
-        paso("leyendo lo que ya conoces (stats.fm, Last.fm y tu biblioteca)")
+        paso("leyendo lo que ya conoces (stats.fm, ListenBrainz y tu biblioteca)")
         known = _known(sp, lf, sf)
         return discovery.new_releases(sp, lf, sf, known, months,
                                       include_known_artists, paso=paso, mb=mb)
@@ -461,10 +461,9 @@ def new_releases(months: int = 3, include_known_artists: bool = True) -> dict:
     return jobs.run_or_wait(key, calcular)
 
 
-def _fuentes_sin_spotify() -> tuple[LastfmClient | None, StatsfmClient | None]:
-    """Last.fm y stats.fm sin crear siquiera el cliente de Spotify."""
-    lf = (LastfmClient(os.getenv("LASTFM_API_KEY", ""), os.getenv("LASTFM_USERNAME") or None)
-          if os.getenv("LASTFM_API_KEY") else None)
+def _fuentes_sin_spotify() -> tuple[MetabrainzGrafo | None, StatsfmClient | None]:
+    """ListenBrainz y stats.fm sin crear siquiera el cliente de Spotify."""
+    lf = grafo_desde_entorno()
     sf = (StatsfmClient(os.getenv("STATSFM_USERNAME", ""))
           if os.getenv("STATSFM_USERNAME") else None)
     return lf, sf
@@ -483,7 +482,7 @@ def monthly_releases(mes: str, limite: int = 30, min_escuchas: int = 10) -> dict
     `mes` en formato "AAAA-MM" (p. ej. "2026-10"); solo cuenta lo publicado
     dentro de ese mes natural. Rastrea cientos de artistas: todo su
     historial de stats.fm con al menos `min_escuchas` escuchas (no solo los
-    tops), sus artistas de Last.fm, los que sigue o guarda (si ya están en
+    tops), sus artistas de ListenBrainz, los que sigue o guarda (si ya están en
     caché), los vecinos de sus artistas de los últimos seis meses (`órbita`)
     y lo que citan el radar, la prensa y los calendarios de lanzamientos
     (Dod Magazine, Binaural, Bandcamp Daily) aunque no lo escuche
@@ -730,7 +729,7 @@ def radar_update() -> dict:
 def follow(tipo: str, nombre: str) -> dict:
     """Vigilar un sello o un artista: el radar avisará de lo que saquen.
 
-    tipo: "sello", "artista" o "etiqueta" (un género como se usa en Last.fm,
+    tipo: "sello", "artista" o "etiqueta" (un género como se usa en MusicBrainz,
     p. ej. "spanish indie"). Seguir sellos es la forma más barata de
     enterarse de lo nuevo con criterio (las escenas se organizan por sello).
     """
@@ -937,7 +936,7 @@ def dossier_artist(artist: str) -> dict:
     """TODAS las señales sobre un artista en una sola llamada. Úsalo para
     decidir si merece entrar en una propuesta.
 
-    Junta audiencia y etiquetas (Last.fm), ficha y sellos (MusicBrainz),
+    Junta audiencia (ListenBrainz) y etiquetas, ficha y sellos (MusicBrainz),
     contexto (Wikipedia), emisiones en KEXP, menciones en la prensa
     archivada y —lo primero que deberías mirar— si el usuario ya lo conoce
     o ya opinó de él. Empieza por `resumen_de_senales`, que lo condensa.
@@ -1034,7 +1033,7 @@ def influence_evidence(artist: str, album: str = "") -> dict:
 
     Úsalo ANTES de proponer una genealogía: te da nombres con respaldo y te
     recuerda otros que quizá no habías pensado. OJO: la similitud de
-    Last.fm/ListenBrainz no sirve para esto (da contemporáneos, no
+    ListenBrainz no sirve para esto (da contemporáneos, no
     influencias). Tarda unos segundos.
     """
     clave = f"infl:{norm(artist)}:{norm(album)}"
@@ -1076,7 +1075,7 @@ def check_lineage(artist: str, album: str, candidatos: list[str],
 def explore_genre(genre: str, depth: int = 60, only_unknown: bool = False) -> dict:
     """Mapa de un género: qué es, de dónde viene y quién lo puebla.
 
-    Junta la etiqueta de Last.fm (lo que la gente escucha de verdad bajo ese
+    Junta la etiqueta de MusicBrainz (lo que la gente escucha de verdad bajo ese
     nombre, con sus artistas y álbumes), el artículo de Wikipedia (origen e
     historia) y marca cuáles ya conoce el usuario. Vale para subgéneros
     finos: "coldwave", "slowcore", "egg punk", "rock urbano".
@@ -1097,7 +1096,7 @@ def explore_era(genre: str, year_from: int, year_to: int, limit: int = 60) -> di
     """Recorrer los clásicos de un género en una franja de años.
 
     Devuelve dos listas que se complementan: lo más escuchado del género en
-    Last.fm (refleja el canon, pero sin fecha) y las rarezas de esa franja
+    ListenBrainz (refleja el canon, pero sin fecha) y las rarezas de esa franja
     según MusicBrainz (fecha de PRIMERA edición, que es lo que Spotify se
     come: allí una reedición de 1979 figura como 2015).
 
@@ -1113,19 +1112,19 @@ def explore_era(genre: str, year_from: int, year_to: int, limit: int = 60) -> di
 
 
 @mcp.tool()
-def discover_emerging(genres: list[str], max_listeners: int = 150000,
+def discover_emerging(genres: list[str], max_listeners: int = 10000,
                       months: int = 18, limit: int = 40,
                       deep_page: int = 5, idioma: str = "") -> dict:
     """Bandas emergentes de unos géneros: pequeñas y activas ahora.
 
-    Toma los artistas etiquetados en esos géneros en Last.fm saltando las
+    Toma los artistas etiquetados en esos géneros en MusicBrainz saltando las
     primeras páginas del ranking (donde están los grandes), se queda con los
     que tienen `max_listeners` oyentes o menos y no conoce el usuario, y mira
     en MusicBrainz si han publicado algo en los últimos `months` meses, en
     qué país y en qué idioma cantan. NO gasta cuota de Spotify.
 
     `idioma` filtra por el idioma de las letras (código ISO 639-3: "spa"
-    castellano, "cat", "glg", "eus", "por", "eng"…). Las etiquetas de Last.fm
+    castellano, "cat", "glg", "eus", "por", "eng"…). Las etiquetas de MusicBrainz
     tipo "rock en español" arrastran de todo; esto no.
 
     Por defecto empieza en la página 5 del ranking de cada etiqueta: en las
@@ -1157,7 +1156,7 @@ def discover_emerging(genres: list[str], max_listeners: int = 150000,
 def find_underrated(artists: list[str]) -> dict:
     """Distingue lo de culto de lo simplemente poco escuchado.
 
-    Para cada artista mira su audiencia en Last.fm y sus escuchas por
+    Para cada artista mira su audiencia en ListenBrainz y sus escuchas por
     oyente: mucha escucha por poca gente = público pequeño y devoto, que es
     lo que solemos llamar infravalorado. Pásale candidatos tuyos o salidos
     de explore_genre / discover_emerging.
@@ -1172,7 +1171,7 @@ def find_underrated(artists: list[str]) -> dict:
 def explore_scene(place: str, tag: str = "", limit: int = 40) -> dict:
     """Viajar a un sitio: qué se escucha allí y qué grupos salieron de allí.
 
-    `place` en inglés para Last.fm ("Spain", "Japan", "Nigeria");
+    `place` en inglés para MusicBrainz ("Spain", "Japan", "Nigeria");
     MusicBrainz admite además ciudades ("Manchester", "Bilbao"). `tag`
     acota a un género dentro del lugar. Devuelve también el contexto de
     Wikipedia sobre la escena.
@@ -1189,7 +1188,7 @@ def explore_scene(place: str, tag: str = "", limit: int = 40) -> dict:
 def artist_context(artist: str) -> dict:
     """Todo lo que se sabe de un artista, para poder explicarlo bien.
 
-    Biografía y audiencia (Last.fm), ficha y país (MusicBrainz), formación y
+    Audiencia (ListenBrainz), ficha y país (MusicBrainz), formación y
     con qué otros grupos se cruza, historia (Wikipedia) y discografía real
     por fecha. Úsalo antes de contarle a alguien por qué un grupo importa o
     por dónde empezar con él, y para no inventarte fechas ni formaciones.
@@ -1320,7 +1319,7 @@ def create_playlist(name: str, tracks: list[str] = [], albums: list[str] = [],
                 "unresolved": res["unresolved"],
                 "nota": (f"Lista para {para}: no se ha apuntado nada en sus notas, "
                          "historial ni huella. Si la escucha él desde su cuenta, "
-                         "esas escuchas sí irán a su stats.fm y Last.fm.")}
+                         "esas escuchas sí irán a su stats.fm y ListenBrainz.")}
 
     apuntados = 0
     ya = notes.cargar()["albumes"]
@@ -1441,7 +1440,7 @@ def _atlas() -> dict:
     hay, valor = cache.obtener("atlas", 7 * 86400)
     if hay:
         return valor
-    # La primera vez consulta ~300 artistas en Last.fm: en segundo plano.
+    # La primera vez consulta ~300 artistas en ListenBrainz: en segundo plano.
     res = jobs.run_or_wait("atlas", lambda: {"atlas": cache.recordar(
         "atlas", 7 * 86400,
         lambda: atlas_mod.construir(sf.top_artists("lifetime", 300), etiquetas))},
@@ -1500,7 +1499,7 @@ def seeds() -> dict:
     antes de cada tanda nueva y SIEMPRE en la tanda semanal.
     """
     sp, lf, _ = _clients()
-    _require_lastfm(lf)
+    _require_lb_user(lf)
     h = cache.recordar("huella::180", 1800,
                        lambda: huella_mod.huella(lf, sp if sp.authenticated else None, "", 180))
     datos = semillas_mod.actualizar(h.get("listas") or {})
@@ -1535,10 +1534,10 @@ def footprint(lista: str = "", dias: int = 180) -> dict:
 
     Úsala antes de proponer algo nuevo (para no insistir en lo que no
     prendió y tirar de lo que sí) y cuando hable de cómo le fue la semana.
-    `lista` filtra por nombre (parcial). Last.fm + 1 petición a Spotify.
+    `lista` filtra por nombre (parcial). ListenBrainz + 1 petición a Spotify.
     """
     sp, lf, _ = _clients()
-    _require_lastfm(lf)
+    _require_lb_user(lf)
     return cache.recordar(
         f"huella:{norm(lista)}:{dias}", 1800,
         lambda: huella_mod.huella(lf, sp if sp.authenticated else None, lista, dias))
@@ -1552,10 +1551,10 @@ def what_works(dias: int = 180) -> dict:
     salida, temazo…) y por tipo, qué porcentaje se tocó y cuánto prendió. Solo
     cuenta lo creado con create_playlist(etiquetas=…) en listas que llegó a
     abrir. Úsalo antes de una tanda para ajustar proporciones; con poca
-    muestra no saques conclusiones. Last.fm + 1 petición a Spotify.
+    muestra no saques conclusiones. ListenBrainz + 1 petición a Spotify.
     """
     sp, lf, _ = _clients()
-    _require_lastfm(lf)
+    _require_lb_user(lf)
     h = cache.recordar(f"huella::{dias}", 1800,
                        lambda: huella_mod.huella(lf, sp if sp.authenticated else None, "", dias))
     return balance.resumir(h.get("listas") or {})

@@ -83,7 +83,7 @@ async function loadStatus() {
     } else { $("auth").innerHTML = '<a class="btn" href="/login">Iniciar sesión con Spotify</a>'; }
     const src = [
       `<span class="pill">Spotify: ${s.spotify_user ? '<span class="ok">sesión activa</span>' : 'sin sesión'}</span>`,
-      `<span class="pill">Last.fm: ${s.lastfm_enabled ? '<span class="ok">configurado</span>' : 'no configurado'}</span>`,
+      `<span class="pill">ListenBrainz: ${s.listenbrainz_user ? '<span class="ok">' + s.listenbrainz_user + '</span>' : 'sin usuario'}</span>`,
       `<span class="pill">stats.fm: ${s.statsfm_enabled ? '<span class="ok">configurado</span>' : 'no configurado'}</span>`,
     ].join("");
     $("sources-body").innerHTML = src + (s.warnings || []).map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join("");

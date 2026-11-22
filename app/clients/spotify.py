@@ -525,7 +525,7 @@ class SpotifyClient:
         OJO: `genre:` ya no filtra en búsqueda de álbumes para apps nuevas
         (sep. 2026), y `tag:new`/`tag:hipster` con texto libre devuelven sobre
         todo ruido. Para descubrir por género usa explore.emerging, que se
-        apoya en las etiquetas de Last.fm. Esto queda para el filtro `year:`,
+        apoya en las etiquetas de MusicBrainz. Esto queda para el filtro `year:`,
         que sí es fiable.
         """
         parts = []
@@ -547,7 +547,7 @@ class SpotifyClient:
         OJO: `/artists` devuelve 403 a las apps nuevas (sep. 2026), así que
         en la práctica esto suele volver vacío. No hay forma de leer
         `popularity` ni `followers`: para medir el tamaño de un artista usa
-        los oyentes de Last.fm (lf.artist_info).
+        los usuarios de ListenBrainz (lf.artist_info).
         """
         out = []
         for i in range(0, len(ids), 50):

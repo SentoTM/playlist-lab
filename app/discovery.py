@@ -2,14 +2,14 @@
 
 No es "las novedades del mundo" (eso lo da cualquier buscador), sino las que
 caen cerca de lo que escuchas y que todavía no conoces: discos recientes de
-tus artistas, de sus vecinos según Last.fm, y de las novedades destacadas de
+tus artistas, de sus vecinos según ListenBrainz, y de las novedades destacadas de
 Spotify filtradas por tus géneros. Devuelve datos; el criterio lo pone la IA.
 """
 import datetime as dt
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
-from .clients.lastfm import LastfmClient
+from .clients.metabrainz import MetabrainzGrafo
 from .clients.musicbrainz import MusicbrainzClient
 from .clients.spotify import SpotifyClient, SpotifyRateLimited
 from .clients.statsfm import StatsfmClient
@@ -30,9 +30,9 @@ def _album_row(a: dict, why: str) -> dict:
     }
 
 
-def orbit_artists(sp: SpotifyClient, lf: LastfmClient | None,
+def orbit_artists(sp: SpotifyClient, lf: MetabrainzGrafo | None,
                   depth: int = 8, per_artist: int = 5) -> tuple[list[str], list[str]]:
-    """(tus artistas recientes, sus vecinos según Last.fm)."""
+    """(tus artistas recientes, sus vecinos según ListenBrainz)."""
     mine, seen = [], set()
     for rng in ("short_term", "medium_term"):
         for a in sp.top_artists(rng, 25):
@@ -58,7 +58,7 @@ def orbit_artists(sp: SpotifyClient, lf: LastfmClient | None,
     return mine, neighbours
 
 
-def new_releases(sp: SpotifyClient, lf: LastfmClient | None, sf: StatsfmClient | None,
+def new_releases(sp: SpotifyClient, lf: MetabrainzGrafo | None, sf: StatsfmClient | None,
                  known: dict[str, dict], months: int = 3,
                  include_known_artists: bool = True,
                  max_artists: int = 16, paso=None,
@@ -81,7 +81,7 @@ def new_releases(sp: SpotifyClient, lf: LastfmClient | None, sf: StatsfmClient |
 
     peticiones_al_empezar = SpotifyClient.peticiones
     cutoff = (dt.date.today() - dt.timedelta(days=months * 31)).isoformat()
-    avisar("buscando artistas vecinos en Last.fm")
+    avisar("buscando artistas vecinos en ListenBrainz")
     mine, neighbours = orbit_artists(sp, lf)
     warnings = []
 

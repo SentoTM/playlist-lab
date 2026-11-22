@@ -8,7 +8,7 @@ Centro de consulta y creación de playlists de Spotify **para usar conversando**
 
 - **Servidor MCP** (`mcp_server.py`) — herramientas de consulta y creación (abajo). Stdio para Claude Desktop y `--http` para ChatGPT vía túnel.
 - **Web mínima** (`app/main.py` + `static/index.html`, puerto 8888) — login OAuth PKCE de Spotify (una vez; token en `token.json`), estado de las fuentes, vista del perfil que ve la IA y el bloque de configuración del MCP listo para copiar.
-- **Clientes** (`app/clients/`) — Spotify (PKCE, degrada ante endpoints cerrados), Last.fm (escuchas y mapa social), stats.fm (API interna, best-effort; validada sep. 2026), MusicBrainz (datos verificables), Wikipedia (contexto) y prensa por RSS.
+- **Clientes** (`app/clients/`) — Spotify (PKCE, degrada ante endpoints cerrados), MusicBrainz + ListenBrainz (`metabrainz.py`: etiquetas, audiencia, similares y tus escuchas; sustituye a Last.fm desde dic. 2026, cuando su API pasó a exigir Pro), stats.fm (API interna, best-effort; validada sep. 2026), MusicBrainz (datos verificables), Wikipedia (contexto) y prensa por RSS.
 - `app/taste.py` — perfil de gustos y artistas conocidos. `app/library.py` — búsqueda, resolución de "Artista – Canción/Álbum" y creación. `app/discovery.py` — novedades de tu órbita. `app/explore.py` — los modos de viaje.
 
 ### Presupuesto de fuentes
@@ -24,11 +24,11 @@ resolver y crear**. Lo de arriba sale de fuentes sin cuota.
 | Quién publica a quién (sellos) | MusicBrainz | sin cuota, 1 petición/segundo |
 | Novedades del mundo | ListenBrainz | sin cuota |
 | Qué escuchas y en qué época | stats.fm (`weeks`/`months`/`lifetime`) — trae escuchas, géneros e ids de Spotify | 1 petición por tanda, sin cuota |
-| Qué conoces (filtro) | stats.fm + Last.fm + tu biblioteca cacheada | sin cuota |
+| Qué conoces (filtro) | stats.fm + ListenBrainz + tu biblioteca cacheada | sin cuota |
 | Tu biblioteca guardada | Spotify (nadie más la tiene) | ~18 peticiones, cacheadas **7 días** |
-| Si conoces a un artista concreto | Last.fm `artist.getInfo` | sin cuota |
+| Si conoces a un artista concreto | tu top de ListenBrainz | sin cuota |
 | Qué ha publicado alguien hace poco | MusicBrainz (fecha de primera edición) | sin cuota, 1 petición/segundo |
-| Mapa de un género, escena, artistas similares | Last.fm + Wikipedia | sin cuota |
+| Mapa de un género, escena, artistas similares | MusicBrainz (etiquetas) + ListenBrainz (audiencia, similares) + Wikipedia | sin cuota |
 | Qué se está reseñando | RSS de prensa | sin cuota |
 | Que un disco existe y crear la playlist | Spotify | unas pocas, solo para los finalistas |
 
@@ -39,12 +39,12 @@ caché. Si te frena, espera: insistir solo alarga el castigo.
 
 El **criterio** lo pone el modelo: escenas, discografías, crítica, por qué dos grupos se parecen. Eso no se replica con reglas ni con bases de datos, y es lo que hace que las propuestas sean buenas. La **app** aporta lo que el modelo no puede saber: qué escuchas tú (Spotify, stats.fm), si conoces a un artista concreto aunque lo hayas oído cuatro veces (Last.fm), qué ha salido hace poco cerca de tu órbita (`new_releases`), qué se está reseñando ahora (`music_press`, la fecha de corte del modelo deja de importar) y si un año o un sello son ciertos (`verify` contra MusicBrainz, que es justo lo que un modelo inventa con aplomo).
 
-Last.fm queda fuera de `taste_profile` a propósito: scrobleando solo desde Spotify, sus tops duplicaban los de Spotify. Se usa donde es irreemplazable, el playcount de cualquier artista.
+ListenBrainz queda fuera de `taste_profile` a propósito: sus tops duplicarían los de Spotify y stats.fm. Se usa para el playcount de cualquier artista y para la huella (escuchas con fecha y disco).
 
 ## Puesta en marcha
 
 1. Crea una app en https://developer.spotify.com/dashboard (Redirect URI exacta: `http://127.0.0.1:8888/callback`, API: Web API) y copia el **Client ID**.
-2. `cp .env.example .env` y rellena `SPOTIFY_CLIENT_ID`, y opcionalmente `LASTFM_API_KEY` + `LASTFM_USERNAME` (https://www.last.fm/api/account/create) y `STATSFM_USERNAME` (perfil público).
+2. `cp .env.example .env` y rellena `SPOTIFY_CLIENT_ID`, y opcionalmente `LISTENBRAINZ_USER` + `LISTENBRAINZ_TOKEN` (token en https://listenbrainz.org/settings/) y `STATSFM_USERNAME` (perfil público).
 3. Windows: doble clic en `setup.bat`. Otros: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && uvicorn app.main:app --port 8888`.
 4. En http://127.0.0.1:8888 pulsa **Iniciar sesión con Spotify**. Ya está: el MCP reutiliza ese token (y lo refresca solo).
 
@@ -79,10 +79,10 @@ ChatGPT solo acepta conectores MCP remotos. `mcp_http.bat` (o `python mcp_server
 | `my_library` | canciones y álbumes guardados: guardar es decidir, repetir no |
 | `my_playlists` / `playlist_contents` | cómo organiza él la música, y qué hay dentro de cada lista |
 | `now_playing` | qué suena ahora mismo |
-| `taste_profile` | tops por periodo con géneros, Last.fm reciente, histórico stats.fm, `fase_actual`, `generos_principales` |
+| `taste_profile` | tops por periodo con géneros, ListenBrainz reciente, histórico stats.fm, `fase_actual`, `generos_principales` |
 | `listening_history` | tops en bruto por fuente/rango, paginable |
-| `check_known` | si ya conoces a unos artistas y con qué evidencia (tops, biblioteca, seguidos, Last.fm, stats.fm) |
-| `similar_artists` | similares según Last.fm, filtrando conocidos |
+| `check_known` | si ya conoces a unos artistas y con qué evidencia (tops, biblioteca, seguidos, ListenBrainz, stats.fm) |
+| `similar_artists` | similares por co-escucha en ListenBrainz, filtrando conocidos |
 | `search` | búsqueda en Spotify (álbum/canción/artista, con filtros `year:`, `genre:`) |
 | `album_info` | año, duración y pistas de un álbum |
 | `new_releases` | discos recientes de tu órbita, separando "de los tuyos" y "alrededor" |
@@ -223,13 +223,13 @@ Ejemplos de encargos: *«5 discos de post-punk actual que no conozca, máximo 70
 |---|---|
 | `/recommendations`, `related-artists`, `audio-features` | cerrados desde nov. 2024 |
 | `/artists/{id}/top-tracks` | 403 — se aproxima con `search(artist:"…")` |
-| `/artists?ids=` | 403 — **no hay forma de leer `popularity` ni `followers`**; el tamaño de un artista se mide con los oyentes de Last.fm |
+| `/artists?ids=` | 403 — **no hay forma de leer `popularity` ni `followers`**; el tamaño de un artista se mide con los usuarios de ListenBrainz (umbrales en `app/audiencia.py`) |
 | `/browse/new-releases` | 403 |
 | `/artists/{id}/albums` | funciona, pero `limit` ahora es **0-10** (antes 50): pasarse da 400 "Invalid limit"; se completa con búsqueda por nombre |
 | `/search` | `limit` también **0-10**, con `offset` hasta 1000 → se pagina. `popularity` y `genres` están deprecados y vienen vacíos; `genre:` solo filtra artistas y canciones, no álbumes |
 | `/me/*` (tops, biblioteca, playlists, seguidos, reproduciendo) | funcionan con sus permisos |
 
-Por eso el descubrimiento por género se apoya en las etiquetas de Last.fm y no en los filtros de Spotify.
+Por eso el descubrimiento por género se apoya en las etiquetas de MusicBrainz y no en los filtros de Spotify.
 - Los permisos incluyen `user-follow-read` y `user-read-currently-playing`; si tu `token.json` es anterior, `status` te avisa: entra en la web, pulsa "salir" y vuelve a iniciar sesión.
 - La extensión de cuota de Spotify ya solo se concede a organizaciones con más de 250.000 usuarios mensuales, así que estos recortes son permanentes para una herramienta personal: la app está construida asumiéndolos.
 - Los feeds de prensa se definen en `app/clients/press.py` (`FEEDS`): añadir o quitar uno es una línea. Si alguno deja de responder, `music_press` lo avisa y sigue con el resto.

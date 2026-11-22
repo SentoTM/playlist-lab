@@ -22,7 +22,7 @@ INICIAL = {
     "artistas": [],
     # Etiquetas que el radar recorre además de los géneros que salen de tu
     # historial (que vienen casi todos en inglés y dejaban corto el
-    # castellano). Nombres de etiqueta tal como se usan en Last.fm.
+    # castellano). Nombres de etiqueta tal como se usan en MusicBrainz.
     "etiquetas": ["crank wave", "post-brexit new wave", "egg punk",
                   "spanish indie", "indie español", "rock en español",
                   "spanish punk", "latin indie"],

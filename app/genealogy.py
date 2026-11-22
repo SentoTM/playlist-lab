@@ -4,7 +4,7 @@ Reparto de papeles, decidido a propósito:
 - El MODELO propone. Las influencias concretas de un disco salen de
   entrevistas y reseñas ("mientras grabábamos esto escuchábamos…"), y a ese
   nivel de detalle nada gratuito le llega a lo que el modelo ha leído.
-- Las HERRAMIENTAS acotan y respaldan. La similitud (Last.fm, ListenBrainz)
+- Las HERRAMIENTAS acotan y respaldan. La similitud (ListenBrainz)
   NO sirve aquí: es simétrica y no tiene tiempo, así que da primos, no
   abuelos. Lo que sí sirve:
     * Cronología (MusicBrainz): una influencia es anterior al disco y un

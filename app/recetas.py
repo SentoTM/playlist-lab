@@ -44,7 +44,7 @@ RECETAS = {
         "hazlo": ["Escríbele primero 'Lo he entendido como: …' en una o dos líneas y "
                   "deja que lo corrija si la petición es ambigua.",
                   "Busca por rasgo, no por género: el rasgo cruza géneros y países.",
-                  "Las etiquetas de ánimo de Last.fm (explore_genre) sirven de "
+                  "Las etiquetas de ánimo de MusicBrainz (escasas) (explore_genre) sirven de "
                   "comprobación, no de fuente."],
         "cuidado": ["Irte al género que suele asociarse a la palabra ('triste' → "
                     "slowcore siempre). Una sensación tiene muchas músicas."],
@@ -122,7 +122,7 @@ RECETAS = {
         "piensa": "Qué rasgo concreto de X le engancha (my_notes y lo que diga) y "
                   "busca ESE rasgo, aunque esté en otro género.",
         "hazlo": ["similar_artists solo como contraste: da primos obvios del mismo sonido."],
-        "cuidado": ["Devolver la lista de 'similares' de Last.fm con otras palabras."],
+        "cuidado": ["Devolver la lista de 'similares' de ListenBrainz con otras palabras."],
     },
     "salir_de_la_zona": {
         "familia": "descubrir",

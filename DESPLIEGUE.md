@@ -50,11 +50,11 @@ secret*.
 ## 4. Variables en Railway
 
 En el servicio, **Variables → Raw Editor**. Pega esto y rellena los valores.
-Las de Spotify, Last.fm y stats.fm son las de tu `.env`.
+Las de Spotify, ListenBrainz y stats.fm son las de tu `.env`.
 
     SPOTIFY_CLIENT_ID=
-    LASTFM_API_KEY=
-    LASTFM_USERNAME=
+    LISTENBRAINZ_USER=
+    LISTENBRAINZ_TOKEN=
     STATSFM_USERNAME=
     GITHUB_CLIENT_ID=
     GITHUB_CLIENT_SECRET=
