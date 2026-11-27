@@ -111,7 +111,7 @@ def rutas_de_servicio(mcp) -> None:
         os.replace(temporal, destino)
         if nombre == "cache.json":
             from . import cache
-            cache._memoria = None   # que relea lo subido
+            cache.recargar()   # que relea lo subido y no lo pise lo pendiente
         return JSONResponse({"ok": True, "fichero": nombre, "bytes": len(cuerpo)})
 
     @mcp.custom_route("/admin/copia", methods=["GET"])
@@ -119,6 +119,8 @@ def rutas_de_servicio(mcp) -> None:
         """Zip con todos tus datos: copia de seguridad o para trabajar en local."""
         if not _autorizado(request):
             return JSONResponse({"error": "no autorizado"}, status_code=401)
+        from . import cache
+        cache.volcar()   # que la copia lleve también lo aún no escrito
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             for n in sorted(FICHEROS):

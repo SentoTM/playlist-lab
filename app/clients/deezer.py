@@ -43,6 +43,7 @@ ERROR_SIN_DATOS = 800        # {"error": {"code": 800}} = no existe
 
 TTL_ALBUMES = 7 * 24 * 3600
 TTL_FICHA = 30 * 24 * 3600
+EDAD_MAXIMA = 60 * 24 * 3600  # al cargar se descarta lo más viejo
 TTL_NO_ENCONTRADO = 30 * 24 * 3600   # volver a buscar al cabo de un mes
 
 
@@ -82,8 +83,11 @@ class _Almacen:
         if archivo:
             try:
                 leidos = json.loads(archivo.read_text(encoding="utf-8"))
+                limite = time.time() - EDAD_MAXIMA
                 for k in self.datos:
-                    self.datos[k].update(leidos.get(k) or {})
+                    # lo más viejo que cualquier caducidad de lectura solo ocupa RAM
+                    self.datos[k].update({c: e for c, e in (leidos.get(k) or {}).items()
+                                          if isinstance(e, dict) and e.get("t", 0) >= limite})
             except (OSError, json.JSONDecodeError):
                 pass
 

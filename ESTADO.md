@@ -2,7 +2,7 @@
 
 Notas para retomar sin releer todo el historial. Actualizar al cerrar cada sesión.
 
-_Última actualización: 22 de noviembre de 2026._
+_Última actualización: 27 de noviembre de 2026._
 
 ## Dónde estamos
 
@@ -10,6 +10,27 @@ Playlist Lab ya no recomienda por reglas: es la capa de datos y ejecución para
 que una IA (Claude, vía MCP) cure la música. 55 herramientas y 3 prompts,
 desplegado en Railway como conector remoto con login de GitHub. La web solo
 sirve para el login de Spotify y para ver el perfil.
+
+## 27 nov. 2026: RAM contenida (Railway cobra la memoria por minuto)
+
+El consumo de Railway era casi todo RAM (~0,5 GB de media y subiendo hasta
+reiniciar; CPU casi nula). Nada en memoria se borraba nunca:
+
+- `app/cache.py`: purga al cargar (y cada 6 h) lo más viejo que la mayor
+  caducidad con la que se lee (31 días; `mbid` 91, `biblioteca` 400).
+  Escrituras agrupadas: se vuelca 5 s después del último cambio, no un JSON
+  entero por cada `guardar()`. `volcar()` al salir y antes de `/admin/copia`;
+  `recargar()` tras subir un `cache.json`.
+- `_cached` de `mcp_server.py`: suelta lo caducado y tope de 100 entradas.
+- `app/jobs.py`: los trabajos terminados hace más de 30 min se sueltan (y un
+  error ya no se queda pegado hasta reiniciar).
+- Deezer: al cargar descarta lo de más de 60 días.
+- Presupuesto de Spotify y bloqueo por 429 en disco (`spotify_cuota.json`,
+  junto al token): un reinicio ya no pone el contador a cero.
+
+Siguiente paso posible: activar Serverless en Railway (duerme tras 10 min sin
+tráfico de salida). La primera petición tras dormir puede dar 502: las
+tareas programadas deben empezar con `status` y reintentar si falla.
 
 ## 22 nov. 2026: fuera Last.fm, entran MusicBrainz + ListenBrainz
 

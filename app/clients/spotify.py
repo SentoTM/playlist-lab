@@ -35,6 +35,9 @@ SCOPES = " ".join([
 # con SPOTIFY_TOKEN_FILE. En local, junto al proyecto como siempre.
 TOKEN_FILE = Path(os.getenv("SPOTIFY_TOKEN_FILE")
                   or Path(__file__).resolve().parents[2] / "token.json")
+# El presupuesto propio, junto al token en Railway (volumen) y en datos/ en local.
+CUOTA_FILE = (TOKEN_FILE.parent if os.getenv("SPOTIFY_TOKEN_FILE")
+              else Path(__file__).resolve().parents[2] / "datos") / "spotify_cuota.json"
 log = logging.getLogger("playlist_lab.spotify")
 MAX_ESPERA_429 = 10  # segundos; por encima, mejor avisar que quedarse colgado
 
@@ -65,10 +68,43 @@ class _Presupuesto:
     """
     PRIORITARIAS = ("/search", "/albums/")
 
-    def __init__(self, limite: int = 120, reserva: int = 60, ventana: int = 1800):
+    def __init__(self, limite: int = 120, reserva: int = 60, ventana: int = 1800,
+                 archivo: Path | None = None):
         self.limite, self.reserva, self.ventana = limite, reserva, ventana
         self._marcas: deque[float] = deque()
         self._lock = threading.Lock()
+        # En disco para que un reinicio (o despertar tras dormir en Railway
+        # Serverless) no ponga el contador a cero y deje volver a saturar.
+        self.archivo = archivo
+        self.bloqueo_guardado = 0.0
+        if archivo:
+            try:
+                datos = json.loads(archivo.read_text(encoding="utf-8"))
+                ahora = time.time()
+                self._marcas.extend(t for t in sorted(datos.get("marcas") or [])
+                                    if ahora - t < self.ventana)
+                self.bloqueo_guardado = float(datos.get("bloqueado_hasta") or 0)
+            except (OSError, ValueError, TypeError):
+                pass
+
+    def _guardar(self) -> None:
+        """Se llama con _lock tomado. Fichero pequeño: como mucho ~180 marcas."""
+        if not self.archivo:
+            return
+        try:
+            self.archivo.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.archivo.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"marcas": list(self._marcas),
+                                       "bloqueado_hasta": self.bloqueo_guardado}),
+                           encoding="utf-8")
+            os.replace(tmp, self.archivo)
+        except OSError as e:
+            log.warning("No se pudo guardar el presupuesto de Spotify: %s", e)
+
+    def anotar_bloqueo(self, hasta: float) -> None:
+        with self._lock:
+            self.bloqueo_guardado = hasta
+            self._guardar()
 
     def _purgar(self, ahora: float) -> None:
         while self._marcas and ahora - self._marcas[0] >= self.ventana:
@@ -87,6 +123,7 @@ class _Presupuesto:
                     f"para evitar un bloqueo. Queda libre en {libre} min como mucho. No "
                     "reintentes: sigue con lo que no gasta Spotify.")
             self._marcas.append(ahora)
+            self._guardar()
 
     def estado(self) -> dict:
         with self._lock:
@@ -120,8 +157,9 @@ class SpotifyClient:
     _limiter = _RateLimiter(5.0)
     peticiones = 0     # contador para saber cuánto cuesta cada operación
     limitaciones = 0   # cuántas veces nos han frenado con un 429
-    bloqueado_hasta = 0.0  # marca de tiempo hasta la que Spotify nos frena
-    presupuesto = _Presupuesto(int(os.getenv("SPOTIFY_PRESUPUESTO") or 120))
+    presupuesto = _Presupuesto(int(os.getenv("SPOTIFY_PRESUPUESTO") or 120),
+                               archivo=CUOTA_FILE)
+    bloqueado_hasta = presupuesto.bloqueo_guardado  # hasta cuándo nos frena Spotify
 
     def __init__(self, client_id: str, redirect_uri: str):
         self.client_id = client_id
@@ -245,6 +283,7 @@ class SpotifyClient:
                 espera = int(resp.headers.get("Retry-After", "2"))
                 type(self).limitaciones += 1
                 type(self).bloqueado_hasta = time.time() + espera
+                type(self).presupuesto.anotar_bloqueo(type(self).bloqueado_hasta)
                 log.warning("Spotify 429 en %s: pide esperar %ss", path, espera)
                 if espera > MAX_ESPERA_429:
                     raise SpotifyRateLimited(

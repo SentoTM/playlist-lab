@@ -143,12 +143,22 @@ def _require_auth(sp: SpotifyClient):
             "el token se guarda y el MCP lo reutiliza.")
 
 
+CACHE_MAX = 100  # entradas: cada una puede ser un mapa de género entero
+
+
 def _cached(key: str, fn):
+    ahora = time.time()
     hit = _cache.get(key)
-    if hit and time.time() - hit[0] < CACHE_TTL:
+    if hit and ahora - hit[0] < CACHE_TTL:
         return hit[1]
     val = fn()
-    _cache[key] = (time.time(), val)
+    # Nada se borraba nunca: lo caducado seguía ocupando RAM hasta reiniciar.
+    for k in [k for k, (t, _v) in _cache.items() if ahora - t >= CACHE_TTL]:
+        del _cache[k]
+    _cache.pop(key, None)
+    _cache[key] = (ahora, val)
+    while len(_cache) > CACHE_MAX:
+        del _cache[next(iter(_cache))]  # el más antiguo
     return val
 
 

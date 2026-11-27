@@ -49,9 +49,12 @@ def run_or_wait(key: str, fn, wait_seconds: float = 25.0) -> dict:
     """
     ahora = time.time()
     with _lock:
+        # Los terminados guardan el resultado entero: los viejos se sueltan
+        # para que no se queden en RAM hasta el próximo reinicio.
+        for k in [k for k, j in _jobs.items()
+                  if j["estado"] != "en_curso" and ahora - j["terminado"] > TTL]:
+            del _jobs[k]
         job = _jobs.get(key)
-        if job and job["estado"] == "listo" and ahora - job["terminado"] > TTL:
-            job = None  # caducado
         if job is None:
             job = {"estado": "en_curso", "iniciado": ahora,
                    "terminado": None, "resultado": None, "error": None}
