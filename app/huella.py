@@ -208,6 +208,18 @@ def _k(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", norm(s or ""))
 
 
+def _claves_artista(nombre: str) -> set[str]:
+    """Claves con las que se busca un artista: el nombre entero y cada firmante.
+
+    ListenBrainz une a los que firman con comas ("Isobel Campbell, Mark
+    Lanegan") y las listas guardan solo el primero de Spotify: comparando el
+    nombre entero, un disco a dúo oído de punta a punta salía "sin tocar".
+    El nombre entero se conserva por los grupos con coma propia ("Black
+    Country, New Road").
+    """
+    return {k for k in (_k(n) for n in [nombre or "", *(nombre or "").split(",")]) if k}
+
+
 def _mismo_album(a: str, b: str) -> bool:
     a, b = _k(a), _k(b)
     return bool(a and b) and (a == b or a.startswith(b) or b.startswith(a))
@@ -241,7 +253,8 @@ def calcular(scrobbles: list[dict], guardadas: list[dict], listas: dict,
     hoy = hoy or dt.date.today()
     por_artista = defaultdict(list)
     for s in scrobbles:
-        por_artista[_k(s["artist"])].append(s)
+        for clave in _claves_artista(s["artist"]):
+            por_artista[clave].append(s)
     guardadas_por_artista = defaultdict(list)
     for g in guardadas:
         guardadas_por_artista[_k(g["artist"])].append(g)

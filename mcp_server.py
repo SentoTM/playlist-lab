@@ -179,6 +179,11 @@ def status(detalle: bool = False) -> dict:
         except Exception as e:  # noqa: BLE001
             user = f"error: {e}"
     avisos = sf.privacy_warnings() if sf else []
+    if not lf.username:
+        avisos.append(
+            "Falta LISTENBRAINZ_USER en el entorno: footprint, seeds y what_works "
+            "no pueden leer sus escuchas. Dile que añada la variable (su usuario "
+            "de ListenBrainz) en Railway y que despliegue el cambio.")
     faltan = sp.missing_scopes() if sp.authenticated else []
     if faltan:
         avisos.append(
@@ -195,7 +200,7 @@ def status(detalle: bool = False) -> dict:
     return {
         "spotify_configured": bool(os.getenv("SPOTIFY_CLIENT_ID")),
         "spotify_session": user,
-        "lastfm": bool(lf), "statsfm": bool(sf),
+        "listenbrainz": lf.username, "statsfm": bool(sf),
         "permisos_que_faltan": faltan,
         "spotify_bloqueado_segundos": bloqueo,
         "peticiones_a_spotify_en_esta_sesion": SpotifyClient.peticiones,

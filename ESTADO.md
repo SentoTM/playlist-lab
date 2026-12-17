@@ -2,7 +2,7 @@
 
 Notas para retomar sin releer todo el historial. Actualizar al cerrar cada sesión.
 
-_Última actualización: 27 de noviembre de 2026._
+_Última actualización: 17 de diciembre de 2026._
 
 ## Dónde estamos
 
@@ -10,6 +10,19 @@ Playlist Lab ya no recomienda por reglas: es la capa de datos y ejecución para
 que una IA (Claude, vía MCP) cure la música. 55 herramientas y 3 prompts,
 desplegado en Railway como conector remoto con login de GitHub. La web solo
 sirve para el login de Spotify y para ver el perfil.
+
+## 17 dic. 2026: la huella vuelve a leer las escuchas
+
+- Del 22 nov. al 17 dic. `footprint` y `seeds` fallaron en todas las tareas
+  semanales porque `LISTENBRAINZ_USER` no estaba desplegada en Railway. Ya lo
+  está. `status` ahora avisa si falta y dice qué usuario lee (campo
+  `listenbrainz`, en lugar de `lastfm`, que siempre salía `true`).
+- ListenBrainz firma los discos compartidos con todos los nombres ("Isobel
+  Campbell, Mark Lanegan") y la huella los daba por "sin tocar". Ahora busca
+  por el nombre entero y por cada firmante (`_claves_artista`).
+- Sin explicar: la primera `footprint` tras el despliegue salió sin las
+  escuchas nuevas (81 en vez de 3.802) y quedó 30 min en caché. La siguiente
+  ya las traía. Vigilar si se repite.
 
 ## 27 nov. 2026: RAM contenida (Railway cobra la memoria por minuto)
 
