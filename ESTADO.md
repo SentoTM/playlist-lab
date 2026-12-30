@@ -2,7 +2,7 @@
 
 Notas para retomar sin releer todo el historial. Actualizar al cerrar cada sesión.
 
-_Última actualización: 17 de diciembre de 2026._
+_Última actualización: 30 de diciembre de 2026._
 
 ## Dónde estamos
 
@@ -10,6 +10,20 @@ Playlist Lab ya no recomienda por reglas: es la capa de datos y ejecución para
 que una IA (Claude, vía MCP) cure la música. 55 herramientas y 3 prompts,
 desplegado en Railway como conector remoto con login de GitHub. La web solo
 sirve para el login de Spotify y para ver el perfil.
+
+## 30 dic. 2026: la sesión de Spotify se cuida sola
+
+- El 29 dic. el servidor se quedó sin `token.json` con dos chats a la vez.
+  Causa probable (sin logs que lo confirmen): refresco simultáneo; el refresh
+  token de PKCE vale una vez y `_refresh()` borraba el fichero ante cualquier
+  error. Ahora hay candado, se relee el disco, la escritura es atómica y solo
+  `invalid_grant` cierra la sesión.
+- Login en el servidor (`app/login_spotify.py`): `status` y los errores de
+  sesión dan un enlace que vale desde el móvil. Requiere registrar en Spotify
+  la Redirect URI `<URL de Railway>/spotify/callback`.
+- Spotify caduca el permiso a los seis meses: `status` avisa 14 días antes
+  (`dias_hasta_nuevo_login`).
+- `subir_datos` ya no sube `token.json` (PC y servidor se lo pisarían).
 
 ## 17 dic. 2026: la huella vuelve a leer las escuchas
 
@@ -354,8 +368,8 @@ vuelva a pagarlas.
 - Cambiar código → **cerrar Claude Desktop del todo y abrirlo**: el servidor
   MCP se arranca una vez y no recarga solo. Es el cuello de botella del ciclo
   de prueba, y conviene agrupar varios cambios antes de reiniciar.
-- La web (`setup.bat`) solo hace falta para el login; el MCP reutiliza
-  `token.json`.
+- La web (`setup.bat`) solo hace falta para el login en local; en Railway el
+  login es el enlace que da `status`.
 - Si se añaden permisos de Spotify, hay que salir y volver a entrar en la web.
   `status` avisa cuando al token le faltan permisos.
 - `diag.bat` prueba endpoint por endpoint y deja `diag_spotify.txt`.

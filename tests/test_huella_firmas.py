@@ -62,7 +62,7 @@ class TestStatus(unittest.TestCase):
     def test_callado_si_esta(self):
         res = self.estado("SentoTM")
         self.assertEqual(res["listenbrainz"], "SentoTM")
-        self.assertEqual(res["warnings"], [])
+        self.assertFalse([w for w in res["warnings"] if "LISTENBRAINZ" in w])
 
 
 if __name__ == "__main__":

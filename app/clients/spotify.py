@@ -39,6 +39,7 @@ TOKEN_FILE = Path(os.getenv("SPOTIFY_TOKEN_FILE")
 CUOTA_FILE = (TOKEN_FILE.parent if os.getenv("SPOTIFY_TOKEN_FILE")
               else Path(__file__).resolve().parents[2] / "datos") / "spotify_cuota.json"
 log = logging.getLogger("playlist_lab.spotify")
+VIDA_PERMISO = 180 * 24 * 3600  # Spotify: seis meses desde el login
 MAX_ESPERA_429 = 10  # segundos; por encima, mejor avisar que quedarse colgado
 
 
@@ -56,6 +57,23 @@ class SpotifyPresupuesto(SpotifyRateLimited):
 
 class SpotifyAuthError(Exception):
     pass
+
+
+class SpotifyTemporal(RuntimeError):
+    """Spotify falla al renovar la sesión, pero la sesión sigue siendo válida."""
+
+
+def escribir_privado(ruta: Path, texto: str) -> None:
+    """Escritura de golpe y solo legible por el dueño: nadie lee medio token."""
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ruta.with_name(f"{ruta.name}.{secrets.token_hex(4)}.nuevo")
+    try:
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
+                       "w", encoding="utf-8") as f:
+            f.write(texto)
+        os.replace(tmp, ruta)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 class _Presupuesto:
@@ -155,6 +173,7 @@ class _RateLimiter:
 class SpotifyClient:
     # compartidos por todas las instancias: la cuota de Spotify es por app
     _limiter = _RateLimiter(5.0)
+    _refresh_lock = threading.Lock()
     peticiones = 0     # contador para saber cuánto cuesta cada operación
     limitaciones = 0   # cuántas veces nos han frenado con un 429
     presupuesto = _Presupuesto(int(os.getenv("SPOTIFY_PRESUPUESTO") or 120),
@@ -170,8 +189,8 @@ class SpotifyClient:
 
     # ---------- OAuth PKCE ----------
 
-    def auth_url(self) -> str:
-        self._verifier = secrets.token_urlsafe(64)[:128]
+    def auth_url(self, verifier: str | None = None, state: str | None = None) -> str:
+        self._verifier = verifier or secrets.token_urlsafe(64)[:128]
         challenge = base64.urlsafe_b64encode(
             hashlib.sha256(self._verifier.encode()).digest()
         ).rstrip(b"=").decode()
@@ -183,45 +202,99 @@ class SpotifyClient:
             "code_challenge_method": "S256",
             "code_challenge": challenge,
         }
+        if state:
+            params["state"] = state
         return f"{AUTH_URL}?{httpx.QueryParams(params)}"
 
-    def exchange_code(self, code: str) -> None:
-        if not self._verifier:
+    def exchange_code(self, code: str, verifier: str | None = None) -> None:
+        verifier = verifier or self._verifier
+        if not verifier:
             raise SpotifyAuthError("No hay code_verifier: inicia el login desde /login")
         resp = self._http.post(TOKEN_URL, data={
             "client_id": self.client_id,
             "grant_type": "authorization_code",
             "code": code,
             "redirect_uri": self.redirect_uri,
-            "code_verifier": self._verifier,
+            "code_verifier": verifier,
         })
         resp.raise_for_status()
-        self._store_token(resp.json())
+        with self._refresh_lock:
+            self._store_token({**resp.json(), "autorizado": time.time()})
 
     def _refresh(self) -> None:
-        if not self._token or "refresh_token" not in self._token:
+        """Renueva el token. Solo cierra la sesión si Spotify la da por muerta.
+
+        Con PKCE cada refresh token vale una vez: Spotify entrega otro nuevo y
+        anula el anterior. Como cada llamada MCP crea su propio cliente, dos
+        chats a la vez refrescaban con el mismo y el segundo borraba el token
+        recién guardado por el primero (dic. 2026). Por eso: de uno en uno, y
+        mirando antes en disco si otro ya lo ha renovado.
+        """
+        if not self._token:
             raise SpotifyAuthError("Sesión no iniciada")
-        resp = self._http.post(TOKEN_URL, data={
-            "client_id": self.client_id,
-            "grant_type": "refresh_token",
-            "refresh_token": self._token["refresh_token"],
-        })
-        if resp.status_code != 200:
-            TOKEN_FILE.unlink(missing_ok=True)
-            self._token = None
-            raise SpotifyAuthError("El refresh token ha caducado, vuelve a hacer login")
-        data = resp.json()
-        data.setdefault("refresh_token", self._token["refresh_token"])
-        self._store_token(data)
+        with self._refresh_lock:
+            if self._adoptar_del_disco():
+                return
+            if not self._token or "refresh_token" not in self._token:
+                raise SpotifyAuthError("Sesión no iniciada")
+            resp = self._http.post(TOKEN_URL, data={
+                "client_id": self.client_id,
+                "grant_type": "refresh_token",
+                "refresh_token": self._token["refresh_token"],
+            })
+            if resp.status_code != 200:
+                try:
+                    cuerpo = resp.json()
+                except ValueError:
+                    cuerpo = {}
+                if not isinstance(cuerpo, dict):
+                    cuerpo = {}
+                if cuerpo.get("error") != "invalid_grant":
+                    # Caída o límite de Spotify: el token sigue siendo bueno.
+                    raise SpotifyTemporal(
+                        f"Spotify no ha podido renovar la sesión ahora (HTTP "
+                        f"{resp.status_code}). La sesión se conserva: reintenta "
+                        "en un par de minutos.")
+                if self._adoptar_del_disco():   # lo renovó otro proceso
+                    return
+                motivo = str(cuerpo.get("error_description") or "invalid_grant")
+                log.warning("Spotify da por terminada la sesión: %s", motivo)
+                TOKEN_FILE.unlink(missing_ok=True)
+                self._token = None
+                raise SpotifyAuthError(
+                    f"Spotify ha terminado la sesión ({motivo}): hay que volver a "
+                    "iniciarla. Llama a `status`, que da el enlace.")
+            data = resp.json()
+            for campo in ("refresh_token", "scope", "autorizado"):
+                if campo in self._token:
+                    data.setdefault(campo, self._token[campo])
+            self._store_token(data)
+
+    def _adoptar_del_disco(self) -> bool:
+        """True si en disco hay un token distinto del nuestro y aún vigente.
+
+        Si es distinto pero caducado se adopta igual (su refresh token es el
+        bueno) y se devuelve False para que se renueve."""
+        disco = self._load_token()
+        if disco is None:
+            if not TOKEN_FILE.exists():
+                self._token = None    # sesión cerrada por otra instancia
+            return False
+        distinto = disco.get("access_token") != self._token.get("access_token")
+        self._token = disco
+        return distinto and time.time() < disco.get("expires_at", 0)
 
     def _store_token(self, data: dict) -> None:
         data["expires_at"] = time.time() + data.get("expires_in", 3600) - 60
         self._token = data
-        TOKEN_FILE.write_text(json.dumps(data))
-        try:
-            os.chmod(TOKEN_FILE, 0o600)
-        except OSError:
-            pass
+        escribir_privado(TOKEN_FILE, json.dumps(data))
+
+    def dias_de_permiso(self) -> int | None:
+        """Días hasta que Spotify exija otro login (6 meses desde el último;
+        refrescar no los alarga). None si el token es anterior a este dato."""
+        if not self._token or not self._token.get("autorizado"):
+            return None
+        return int((self._token["autorizado"] + VIDA_PERMISO - time.time()) // 86400)
 
     @staticmethod
     def _load_token() -> dict | None:

@@ -138,9 +138,7 @@ def _known(sp, lf, sf) -> dict:
 def _require_auth(sp: SpotifyClient):
     if not sp.authenticated:
         raise RuntimeError(
-            "Sin sesión de Spotify. Ejecuta setup.bat (o uvicorn app.main:app "
-            f"--port {WEB_PORT}), abre http://127.0.0.1:{WEB_PORT} y haz login una vez; "
-            "el token se guarda y el MCP lo reutiliza.")
+            "Sin sesión de Spotify. " + remoto.como_entrar_en_spotify())
 
 
 CACHE_MAX = 100  # entradas: cada una puede ser un mapa de género entero
@@ -177,8 +175,15 @@ def status(detalle: bool = False) -> dict:
             me = sp.me()
             user = me.get("display_name") or me.get("id")
         except Exception as e:  # noqa: BLE001
-            user = f"error: {e}"
+            # si la sesión acaba de morir, el aviso de abajo da el enlace
+            user = f"error: {e}" if sp.authenticated else None
     avisos = sf.privacy_warnings() if sf else []
+    dias = sp.dias_de_permiso()
+    if not sp.authenticated:
+        avisos.append("Sin sesión de Spotify. " + remoto.como_entrar_en_spotify())
+    elif dias is not None and dias <= 14:
+        avisos.append(f"El permiso de Spotify caduca en {max(dias, 0)} días. "
+                      "Conviene renovarlo ya. " + remoto.como_entrar_en_spotify())
     if not lf.username:
         avisos.append(
             "Falta LISTENBRAINZ_USER en el entorno: footprint, seeds y what_works "
@@ -188,8 +193,7 @@ def status(detalle: bool = False) -> dict:
     if faltan:
         avisos.append(
             "Al token de Spotify le faltan permisos (" + ", ".join(faltan) +
-            "): dile al usuario que entre en http://127.0.0.1:8888, pulse "
-            "'salir' y vuelva a iniciar sesión. Mientras tanto, no uses "
+            "). " + remoto.como_entrar_en_spotify() + " Mientras tanto, no uses "
             "now_playing ni cuentes con los artistas que sigue.")
     bloqueo = SpotifyClient.segundos_bloqueado()
     if bloqueo:
@@ -201,6 +205,7 @@ def status(detalle: bool = False) -> dict:
         "spotify_configured": bool(os.getenv("SPOTIFY_CLIENT_ID")),
         "spotify_session": user,
         "listenbrainz": lf.username, "statsfm": bool(sf),
+        "dias_hasta_nuevo_login": dias,   # None: token anterior a este dato
         "permisos_que_faltan": faltan,
         "spotify_bloqueado_segundos": bloqueo,
         "peticiones_a_spotify_en_esta_sesion": SpotifyClient.peticiones,
@@ -294,8 +299,8 @@ def now_playing() -> dict:
     t = sp.currently_playing()
     if not t:
         return {"sonando": None,
-                "nota": ("Nada sonando, o falta el permiso: vuelve a iniciar "
-                         "sesión en http://127.0.0.1:8888 para concederlo.")}
+                "nota": ("Nada sonando, o falta el permiso: `status` lo "
+                         "dice y da el enlace para concederlo.")}
     return {"sonando": {"artist": (t.get("artists") or [{}])[0].get("name"),
                         "title": t.get("name"),
                         "album": (t.get("album") or {}).get("name"),

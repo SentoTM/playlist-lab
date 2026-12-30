@@ -80,8 +80,25 @@ def _autorizado(request) -> bool:
     return len(esperado) >= 20 and hmac.compare_digest(dado, esperado)
 
 
+def como_entrar_en_spotify() -> str:
+    """Qué debe hacer el usuario para (re)conectar Spotify, según dónde corra."""
+    base = _url_publica()
+    if not base:
+        return ("Que ejecute setup.bat, abra http://127.0.0.1:8888 (si sale "
+                "conectado, que pulse 'salir') e inicie sesión.")
+    from . import login_spotify
+    return (f"Dale este enlace al usuario, tal cual: {login_spotify.enlace(base)} "
+            "(vale desde el móvil, 24 h y un solo login). Si Spotify responde "
+            "'Invalid redirect URI', falta registrar en developer.spotify.com/dashboard "
+            f"→ su app → Settings → Redirect URIs: {login_spotify.redirect_uri(base)}")
+
+
 def rutas_de_servicio(mcp) -> None:
     from starlette.responses import JSONResponse, Response
+
+    if _url_publica():
+        from . import login_spotify
+        login_spotify.rutas(mcp, _url_publica())
 
     @mcp.custom_route("/salud", methods=["GET"])
     async def salud(request):

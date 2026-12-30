@@ -79,9 +79,8 @@ En tu `.env` local añade:
     PLAYLIST_LAB_URL=https://TU-URL
     ADMIN_TOKEN=el mismo de Railway
 
-y haz doble clic en `subir_datos.bat`. Sube tus notas, historial, radar,
-caché y el token de Spotify, así el servidor no necesita que vuelvas a
-iniciar sesión.
+y haz doble clic en `subir_datos.bat`. Sube tus notas, historial, radar
+y caché. Hazlo solo la primera vez: machaca lo que haya en el servidor.
 
 Para bajar una copia de seguridad cuando quieras: `subir_datos.bat --bajar`.
 Deja `datos_servidor.zip` en la carpeta del proyecto.
@@ -102,10 +101,18 @@ Claude Desktop. Si no, tendrías dos cerebros con datos distintos: el local y
 el del servidor. `radar.bat` escribe en los datos locales, así que a partir
 de ahora el radar se actualiza desde el chat con `radar_update`.
 
+## 7. Conecta Spotify
+
+1. En https://developer.spotify.com/dashboard → tu app → **Settings → Edit →
+   Redirect URIs**, añade tu URL de Railway + `/spotify/callback` (una vez).
+2. Pide a Claude el `status` de Playlist Lab y toca el enlace que te da.
+
+Spotify caduca el permiso a los seis meses. `status` avisa 14 días antes y da
+el enlace para renovarlo, también desde el móvil.
+
 ## Si algo falla
 
 - **No aparecen herramientas o sale "no autorizado":** revisa en Railway
   (**Deployments → View logs**) si pone "Acceso denegado a 'xxx'". Ese
   `xxx` es el usuario que hay que poner en `GITHUB_USUARIOS_PERMITIDOS`.
-- **Error de Spotify sin sesión:** vuelve a lanzar `subir_datos.bat`, que
-  sube `token.json`.
+- **Error de Spotify sin sesión:** pide el `status` y toca el enlace.

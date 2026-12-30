@@ -230,7 +230,7 @@ Ejemplos de encargos: *«5 discos de post-punk actual que no conozca, máximo 70
 | `/me/*` (tops, biblioteca, playlists, seguidos, reproduciendo) | funcionan con sus permisos |
 
 Por eso el descubrimiento por género se apoya en las etiquetas de MusicBrainz y no en los filtros de Spotify.
-- Los permisos incluyen `user-follow-read` y `user-read-currently-playing`; si tu `token.json` es anterior, `status` te avisa: entra en la web, pulsa "salir" y vuelve a iniciar sesión.
+- Los permisos incluyen `user-follow-read` y `user-read-currently-playing`; si tu `token.json` es anterior, `status` te avisa y te dice cómo volver a entrar.
 - La extensión de cuota de Spotify ya solo se concede a organizaciones con más de 250.000 usuarios mensuales, así que estos recortes son permanentes para una herramienta personal: la app está construida asumiéndolos.
 - Los feeds de prensa se definen en `app/clients/press.py` (`FEEDS`): añadir o quitar uno es una línea. Si alguno deja de responder, `music_press` lo avisa y sigue con el resto.
 - MusicBrainz no pide clave, pero limita a 1 petición por segundo: el cliente lo respeta, así que `verify`, `explore_era` y `artist_context` tardan unos segundos.

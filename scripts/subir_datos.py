@@ -1,8 +1,14 @@
-"""Sube tus datos locales (notas, historial, radar, token de Spotify…) al
+"""Sube tus datos locales (notas, historial, radar…) al
 servidor de Railway, o baja una copia de lo que hay allí.
 
     python scripts/subir_datos.py            # sube todo
     python scripts/subir_datos.py --bajar    # baja datos.zip (copia de seguridad)
+
+El token de Spotify NO se sube: PC y servidor compartirían un refresh token de
+un solo uso y el primero en renovarlo dejaría sin sesión al otro. En el
+servidor se entra con el enlace que da `status`.
+
+Ojo: sube la copia local encima de la del servidor, que suele ser más nueva.
 
 Lee PLAYLIST_LAB_URL y ADMIN_TOKEN del .env.
 """
@@ -33,8 +39,8 @@ if "--bajar" in sys.argv:
     sys.exit(0)
 
 subidos = 0
-for nombre in FICHEROS + ["token.json"]:
-    ruta = RAIZ / ("token.json" if nombre == "token.json" else f"datos/{nombre}")
+for nombre in FICHEROS:
+    ruta = RAIZ / f"datos/{nombre}"
     if not ruta.exists():
         print(f"  (no hay {nombre}, se salta)")
         continue
